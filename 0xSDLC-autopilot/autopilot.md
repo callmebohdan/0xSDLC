@@ -32,7 +32,7 @@ Route schema `0.5` and artifact schema `0.2` are current. Existing route `0.2`â€
 
 ## Execution and stop rules
 
-- Load current phase contract, brief, route, project `AGENTS.md`, listed artifacts, and only relevant source. Do not paste the whole library or conversation into every prompt.
+- Load the current phase contract, brief, route, project root `AGENTS.md`, listed artifacts, and only relevant source. Before acting on files in a subtree, locate and read the nearest nested `AGENTS.md` files that apply; for work across subtrees, follow each applicable scope. The installed runtime's own `AGENTS.md` is shared 0xSDLC policy, not project policy. Do not paste the whole library or conversation into every prompt.
 - Run one phase at a time. Preserve each attempt's artifacts, adapter call logs, and stable IDs. In native chat, prepare with `autopilot --native` and use `native open` and `native close` for each phase. Use `native interrupt` if the actual end is unknown. Record commands, paths, result summaries, assumptions, and limitations.
 - A phase reports `blocked` when required inputs or safe execution are unavailable. `needs-review` means a human decision or review resolution is required. `needs-approval` is reserved for the explicit approval gate. Autopilot stops in each case; these statuses are not interchangeable.
 - For high-risk or explicitly gated work, stop after plan/design. A human approval states scope and constraints; silence is not approval.
