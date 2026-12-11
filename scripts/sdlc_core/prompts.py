@@ -70,6 +70,10 @@ def prompt_for(
     if not contract.is_file():
         contract = library_path("support/adapters/generic.md")
     route = json.loads((task_dir / "route.json").read_text(encoding="utf-8"))
+    for state in route["phase_states"].values():
+        state.pop("attempt_history", None)
+    for field in ("telemetry", "legacy_telemetry"):
+        route.pop(field, None)
     mode_guard = ""
     if route.get("mode") in {"diagnose", "assessment"}:
         mode_guard = (
@@ -82,9 +86,19 @@ def prompt_for(
     project_instructions = workspace / "AGENTS.md"
     project_context = ""
     if project_instructions.is_file():
-        project_context = f"\n## Project instructions\n\n{project_instructions.read_text(encoding='utf-8', errors='replace')}\n"
+        project_context = (
+            f"\n## Project instructions\n\n{project_instructions.read_text(encoding='utf-8', errors='replace')}\n\n"
+            "Before acting on files below the repository root, locate and read the nearest nested `AGENTS.md` "
+            "files that apply to those paths. For work spanning multiple subtrees, follow each subtree's instructions.\n"
+        )
     else:
-        project_context = "\n## Project instructions\n\nNo root `AGENTS.md` exists. Use `project-context.md` if supplied; do not invent repository commands or conventions.\n"
+        project_context = (
+            "\n## Project instructions\n\nNo root `AGENTS.md` exists. Check for applicable nested `AGENTS.md` files. "
+            "Use `project-context.md` if supplied; do not invent repository commands or conventions.\n"
+        )
+    readiness_context = task_dir / "project-context.md"
+    if readiness_context.is_file():
+        project_context += f"\n## Project readiness evidence\n\n{readiness_context.read_text(encoding='utf-8', errors='replace')}\n"
     synthesis_inputs = ""
     if phase == "synthesis" and evidence_inputs:
         listed = ", ".join(f"`{name}`" for name in evidence_inputs)
@@ -101,6 +115,7 @@ Workspace: `{workspace}`
 ## Outcome and evidence rule
 
 Perform only this phase. Write `{output_artifact or PHASE_ARTIFACTS.get(phase, f'{phase}.md')}` in `{task_dir}` with valid front matter. Report only evidence obtained. Stop for missing proof or approval. Do not fill gaps with plausible reasoning.
+Use the route's `last_artifact` and `last_synthesis_artifact` paths for completed phases when older reports also exist.
 
 ## Route
 
