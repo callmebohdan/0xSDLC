@@ -115,7 +115,7 @@ class RouteTests(unittest.TestCase):
             with self.subTest(source=source):
                 route = {"schema_version": source, "phases": ["audit"], "events": []}
                 migrated, changes = ORCHESTRATOR.migrate_route(route)
-                self.assertEqual(migrated["schema_version"], "0.5")
+                self.assertEqual(migrated["schema_version"], "0.6")
                 self.assertTrue(changes)
                 self.assertEqual(migrated["events"][-1]["event"], "route-migrated")
                 self.assertFalse(migrated["routing"]["maintainability_review"])
@@ -127,7 +127,7 @@ class RouteTests(unittest.TestCase):
             "routing": {"design": False, "approval": False, "maintainability_review": False},
         }
         migrated, _ = ORCHESTRATOR.migrate_route(route)
-        self.assertEqual(migrated["schema_version"], "0.5")
+        self.assertEqual(migrated["schema_version"], "0.6")
         self.assertEqual(migrated["mode"], "change")
         self.assertFalse(migrated["routing"]["quality_control"])
 

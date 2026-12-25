@@ -54,6 +54,10 @@ Never skip a phase silently or turn a timeout into success.
 
 Verification maps every acceptance criterion to current evidence. It ends in `verified`, `needs-review`, or `blocked`. The final handoff records changed files, commands, approvals, residual risks, and the exact next action.
 
+## 7. Continue a completed native session
+
+For a same-scope defect, use `resume <task-id> --follow-up repair --finding F-001 --reason "..." --decision-reference "..."` and run fix, test, review, optional quality control, and verify through the same session. For new evidence or acceptance without code changes, use `--follow-up verify` instead. New scope requires a new `autopilot` session linked with `--parent-task <task-id>`. The original completion remains recorded and the task is not complete while the follow-up is open. See [session output](session-output.md) for recovery and scope requirements.
+
 ## Use-case examples
 
 | Request | Route | Important proof |

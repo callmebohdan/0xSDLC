@@ -122,7 +122,7 @@ def route_payload(
 def migrate_route(route: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     """Upgrade older route schemas in memory while retaining an explicit migration trail."""
     source = str(route.get("schema_version", "0.2"))
-    if source not in {"0.2", "0.3", "0.4", ROUTE_SCHEMA_VERSION}:
+    if source not in {"0.2", "0.3", "0.4", "0.5", ROUTE_SCHEMA_VERSION}:
         raise ValueError(f"unsupported route schema {source!r}")
     changes: list[str] = []
     if source in {"0.2", "0.3", "0.4"}:
@@ -132,6 +132,7 @@ def migrate_route(route: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
         route.setdefault("telemetry", {"calls": 0, "duration_ms": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0})
         route.setdefault("mode", "change")
         route["routing"].setdefault("quality_control", "quality-control" in route.get("phases", []))
+    if source != ROUTE_SCHEMA_VERSION:
         route["schema_version"] = ROUTE_SCHEMA_VERSION
         changes.append(f"route schema migrated from {source} to {ROUTE_SCHEMA_VERSION}")
         route.setdefault("events", []).append({"event": "route-migrated", "at": utc_now(), "reason": changes[-1]})

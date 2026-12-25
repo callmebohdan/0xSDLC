@@ -52,7 +52,7 @@ The decision and its source/reason are stored in `route.json.routing_decision`. 
 4. State transitions are recorded atomically. Phase states are `pending`, `running`, `succeeded`, `failed`, `blocked`, `needs-approval`, `needs-review`, and `skipped`.
 5. Resume from the same directory. Do not recreate or overwrite prior artifacts to make a route appear clean.
 
-Route schema `0.5` and artifact schema `0.3` are current. Existing route `0.2`-`0.4` and artifact `0.1`/`0.2` state remains readable through explicit migration rules. Unknown schema versions stop instead of being guessed into compatibility.
+Route schema `0.6` and artifact schema `0.3` are current. Existing route `0.2`-`0.5` and artifact `0.1`/`0.2` state remains readable through explicit migration rules. Unknown schema versions stop instead of being guessed into compatibility.
 
 ## Execution and stop rules
 
@@ -71,6 +71,8 @@ Route schema `0.5` and artifact schema `0.3` are current. Existing route `0.2`-`
 `review.md` uses `decision: approve | fix | needs-review`. A `fix` decision must name stable `blocking_findings` IDs. Version 0.2 test artifacts use `test_outcome: pass | fail | needs-review`; `fail` must name stable blocking IDs. In change mode, a failed test enters the same bounded `fix → test → review` repair loop as a review finding. Diagnosis and assessment routes never invoke implementation or automatic repair. Numbered loop reports preserve earlier attempts.
 
 For a full native change route, a recorded test failure or review fix decision stops at `needs-review`. Continue in the same session with `resume --repair --resolve-review "<explicit decision reference and approved scope>"`, then open/close fix, test, and review in order. Do not edit source during test/review or bypass original approval or environment gates. Use `--resolve-review` without repair only for evidence reassessment, not code changes. A successful repair review still requires final verification.
+
+For same-scope feedback after a completed full native change route, use `resume --follow-up repair|verify --finding <ID> --reason "..." --decision-reference "..."` with a real user decision reference. Repair reopens fix, test, review, routed quality-control and verify; verify-only must not edit code or tests. New scope needs a linked new session via `autopilot --parent-task <task-id>`; ask the user if scope is uncertain. Preserve the earlier completion and never report verified while follow-up is open.
 
 Both native and adapter repair reservations allow two cycles per stable finding and four per route. If stable IDs are missing, a finding persists past its cap, or the reviewer asks for a human decision, autopilot ends at `needs-review`. It never repeats a product failure with an unchanged prompt.
 

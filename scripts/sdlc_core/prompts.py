@@ -81,6 +81,12 @@ def prompt_for(
     for field in ("telemetry", "legacy_telemetry", "runtime_identity", "prepared_prompt_provenance"):
         route.pop(field, None)
     mode_guard = ""
+    followups = route.pop("follow_ups", [])
+    if followups and not followups[-1]["closed"]:
+        entry = followups[-1]
+        route["current_follow_up"] = {key: entry[key] for key in ("kind", "reason", "findings", "decision_provenance")}
+        if entry["kind"] == "verify":
+            mode_guard = "\n## Verify-only follow-up boundary\n\nRe-evaluate existing evidence or explicit user acceptance without editing product code or tests. Visual/reference work remains pending until an actual user response is recorded.\n"
     if route.get("mode") in {"diagnose", "assessment"}:
         mode_guard = (
             f"\n## Read-only route boundary ({route['mode']})\n\n"
