@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "0xSDLC initial routing decision",
+  "type": "object",
+  "required": ["classification", "mode", "design", "reason", "risk_signals"],
+  "properties": {
+    "classification": {"enum": ["small", "standard", "high-risk"]},
+    "mode": {"enum": ["change", "diagnose", "assessment"]},
+    "design": {"type": "boolean"},
+    "reason": {"type": "string", "minLength": 1, "pattern": "\\S"},
+    "risk_signals": {
+      "type": "array",
+      "items": {"enum": ["database-schema", "authentication", "authorization", "security", "secrets", "production", "public-api", "payment", "deletion", "external-write", "dependencies", "ci-release"]}
+    }
+  },
+  "allOf": [{
+    "if": {"properties": {"mode": {"enum": ["diagnose", "assessment"]}}},
+    "then": {"properties": {"risk_signals": {"maxItems": 0}}}
+  }],
+  "additionalProperties": false
+}

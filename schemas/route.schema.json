@@ -58,6 +58,19 @@
     },
     "git_branch": {"$ref": "#/$defs/nullableString"},
     "classification": {"enum": ["small", "standard", "high-risk"]},
+    "routing_decision": {
+      "type": "object",
+      "required": ["classification", "mode", "design", "reason", "risk_signals", "source"],
+      "properties": {
+        "classification": {"enum": ["small", "standard", "high-risk"]},
+        "mode": {"enum": ["change", "diagnose", "assessment"]},
+        "design": {"type": "boolean"},
+        "reason": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "risk_signals": {"type": "array", "items": {"type": "string"}},
+        "source": {"enum": ["decision-file", "cli", "heuristic"]},
+        "adjustment": {"type": "string"}
+      }
+    },
     "mode": {"enum": ["change", "diagnose", "assessment"]},
     "model": {"type": "string", "minLength": 1},
     "status": {"enum": ["prepared", "running", "phase-completed", "blocked", "needs-approval", "needs-review", "completed"]},

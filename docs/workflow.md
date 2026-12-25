@@ -16,7 +16,9 @@ The CLI creates `brief.md`, `route.json`, and the first prompt packet under the 
 - Standard: feature or multi-file change requiring a spec, plan (`plan.md` is the single canonical task breakdown), tests, and review.
 - High-risk: security, data, production, public API, migration, deletion, payment, or external side effect.
 
-When uncertain, choose the safer route. You can edit the route before execution if the decision was wrong, but record why.
+For native agent use, record a compact JSON routing decision and pass it with `--routing-decision <file>`. It contains `classification`, `mode`, boolean `design`, an observable `reason`, and a `risk_signals` list of planned sensitive effects. See the [canonical routing contract](../0xSDLC-autopilot/autopilot.md#initial-routing-decision). The runner adds required design and approval for declared effects. It records the initial decision in `route.json` and runs no additional model call.
+
+Existing `--kind`, `--mode`, design and approval flags remain available. Without a decision file, explicit flags and limited wording hints determine the route. The fallback handles local English/Ukrainian exclusions and ignores paths when inferring intent. It cannot interpret arbitrary languages or every negation. Audit must verify the authorized scope and actual effects, add gates when needed, and stop on a material intent conflict. Initial route selection does not authorize sensitive actions.
 
 ## 3. Run phases with focused context
 

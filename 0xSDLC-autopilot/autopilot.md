@@ -20,6 +20,30 @@ The bracketed design phase is a decision record, not ceremony. Include it for ar
 
 Fold intake into `specify`: the brief is captured deterministically and the specifier clarifies outcome, actors, acceptance criteria, boundaries, and unknowns. The legacy intake contract is not part of a normal route.
 
+## Initial routing decision
+
+Before preparing a native route, inspect the request and relevant repository evidence and write a compact JSON decision. Use the request's language when describing the reason. Record only an observable justification for planned work. Pass its path using `autopilot "<verbatim request>" --native --routing-decision <file>`. This uses the current agent and adds no model call.
+
+Use a permitted temporary or Git-ignored location for the input file. The runner persists the decision in the project session, so the input file is not required to resume the route.
+
+```json
+{
+  "classification": "standard",
+  "mode": "change",
+  "design": false,
+  "reason": "Update the existing local screen without schema or service changes.",
+  "risk_signals": []
+}
+```
+
+Choose classification, mode and design from the actual authorized work. Exclusions such as "do not deploy" describe boundaries. Filenames containing "audit" do not establish read-only intent. Requests in any language can use the same JSON fields.
+
+List planned sensitive effects in `risk_signals`, using `database-schema`, `authentication`, `authorization`, `security`, `secrets`, `production`, `public-api`, `payment`, `deletion`, `external-write`, `dependencies` or `ci-release`. Any declared effect makes a change route high-risk with design and approval. A lower proposed classification cannot remove those gates. Read-only decisions must declare no planned changes and retain the implementation boundary.
+
+The runner retains existing CLI flags. Without a decision file it uses explicit flags and preliminary wording hints, with limited English/Ukrainian coverage. This fallback is not a language understanding or permission system. Audit must check actual effects before implementation, use `risk_level: high` and `route_reason` to add necessary gates, and stop for a material intent or scope conflict. Explicit flag overrides and decision-file inputs are alternative ways to select a route. `--approval` can always add a gate.
+
+The decision and its source/reason are stored in `route.json.routing_decision`. Later audit evidence may add gates, while the initial decision remains available as provenance.
+
 ## Task state
 
 1. Resolve the session root through `--sessions-root`, `0XSDLC_SESSIONS_ROOT`, then `<project-root>/.agents/0xSDLC/sessions`. Keep runtime evidence Git-ignored. The runner checks create and atomic replace before execution. See [session output](../docs/session-output.md).

@@ -72,6 +72,67 @@ class EndToEndTests(unittest.TestCase):
         self.assertGreater(route["telemetry"]["input_tokens"], 0)
         self.assertTrue((self.latest_task() / "project-profile.json").is_file())
 
+    def write_routing_decision(self, **overrides) -> Path:
+        path = self.base / "routing-decision.json"
+        path.write_text(json.dumps({
+            "classification": "standard", "mode": "change", "design": False,
+            "reason": "Add a persistent setting with a schema migration.",
+            "risk_signals": ["database-schema"], **overrides,
+        }), encoding="utf-8")
+        return path
+
+    def test_structured_routing_records_reason_and_enforces_declared_risk(self) -> None:
+        path = self.write_routing_decision()
+        request = "Додай налаштування сповіщень."
+        result = self.run_cli("autopilot", request, "--routing-decision", str(path), "--execute", "--full")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        task = self.latest_task()
+        route = self.route(task)
+        self.assertEqual(route["request"], request)
+        self.assertEqual(route["classification"], "high-risk")
+        self.assertEqual(route["status"], "needs-approval")
+        self.assertEqual(route["phase_states"]["implement"]["status"], "pending")
+        self.assertEqual(route["routing_decision"]["source"], "decision-file")
+        self.assertEqual(route["routing_decision"]["risk_signals"], ["database-schema"])
+        self.assertEqual(route["events"][0]["reason"], route["routing_decision"]["reason"])
+        self.assertIn(request, (task / "brief.md").read_text(encoding="utf-8"))
+        self.assertEqual(route["telemetry"]["calls"], 4)
+
+    def test_native_structured_routing_needs_no_adapter_call(self) -> None:
+        path = self.write_routing_decision(risk_signals=[], reason="Update the existing local screen.")
+        result = self.run_cli("autopilot", "Онови макет із docs/audit.md.", "--native", "--routing-decision", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        route = self.route(self.latest_task())
+        self.assertEqual(route["mode"], "change")
+        self.assertEqual(route["classification"], "standard")
+        self.assertIn("implement", route["phases"])
+        self.assertNotIn("approval", route["phases"])
+        self.assertEqual(route["telemetry"]["calls"], 0)
+
+    def test_structured_read_only_decisions_never_add_implementation(self) -> None:
+        for mode in ("assessment", "diagnose"):
+            with self.subTest(mode=mode):
+                path = self.write_routing_decision(mode=mode, risk_signals=[], reason="Inspect the existing migration without modifying files.")
+                result = self.run_cli("autopilot", "Review the migration", "--native", "--routing-decision", str(path))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                route = self.route(self.latest_task())
+                self.assertEqual(route["mode"], mode)
+                self.assertFalse({"implement", "fix", "approval"}.intersection(route["phases"]))
+
+    def test_invalid_routing_stops_before_creating_a_session(self) -> None:
+        path = self.write_routing_decision(mode="assessment")
+        result = self.run_cli("autopilot", "Review the migration", "--native", "--routing-decision", str(path))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("read-only", result.stderr)
+        self.assertFalse((self.workspace / ".agents").exists())
+
+    def test_sensitive_routing_cannot_bypass_approval_with_standalone_implementation(self) -> None:
+        path = self.write_routing_decision()
+        result = self.run_cli("autopilot", "Add a setting", "--native", "--phase", "implement", "--routing-decision", str(path))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("approval gate", result.stderr)
+        self.assertFalse((self.workspace / ".agents").exists())
+
     def test_adapter_cannot_complete_unverified_route(self) -> None:
         result = self.run_cli("autopilot", "fix local label", "--kind", "small", "--execute", "--full", mode="unverified")
         self.assertEqual(result.returncode, 3, result.stderr)

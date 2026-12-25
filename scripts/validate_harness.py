@@ -39,6 +39,7 @@ REQUIRED = [
     "scripts/sdlc_core/cli.py",
     "scripts/sdlc_core/runner.py",
     "scripts/sdlc_core/routing.py",
+    "scripts/sdlc_core/routing_decisions.py",
     "scripts/sdlc_core/artifacts.py",
     "scripts/sdlc_core/storage.py",
     "scripts/sdlc_core/providers.py",
@@ -55,6 +56,7 @@ REQUIRED = [
     "support/mcp/README.md",
     "docs/integrations/git.md",
     "schemas/route.schema.json",
+    "schemas/routing-decision.schema.json",
     "schemas/artifact.schema.json",
     "support/adapters/profiles/generic.json",
     "support/adapters/profiles/codex.json",
@@ -109,6 +111,7 @@ def main() -> int:
             errors.append(f"invalid manifest: {exc}")
     for relative in (
         "schemas/route.schema.json",
+        "schemas/routing-decision.schema.json",
         "schemas/artifact.schema.json",
         "support/adapters/profiles/generic.json",
         "support/adapters/profiles/codex.json",
