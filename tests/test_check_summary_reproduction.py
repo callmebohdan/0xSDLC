@@ -39,14 +39,19 @@ class NativeCheckSummaryReproduction(unittest.TestCase):
             }
             for phase, fields in phases.items():
                 opened = json.loads(run("native", "open", task.name, phase))
+                version = "0.4" if phase in {"test", "verify"} else "0.3"
+                if version == "0.4":
+                    fields += "\nevidence_source: manual\nevidence_reason: Synthetic independent observation"
+                    if phase == "verify":
+                        fields += "\nacceptance_reason: Objective fixture"
                 Path(opened["artifact"]).write_text(
-                    f'---\nschema_version: "0.3"\ntask_id: "{task.name}"\nphase: {phase}\n{fields}\n---\n',
+                    f'---\nschema_version: "{version}"\ntask_id: "{task.name}"\nphase: {phase}\n{fields}\n---\n',
                     encoding="utf-8",
                 )
                 run("native", "close", task.name, opened["attempt_id"], "--outcome", "succeeded")
             self.assertFalse(list((task / "checks").glob("*.json")))
             route = json.loads((task / "route.json").read_text(encoding="utf-8"))
-            self.assertEqual(route["status"], "completed")  # older reports remain permitted
+            self.assertEqual(route["status"], "completed")  # explicit manual evidence remains permitted
             status = run("status")
             for phase in ("test", "verify"):
                 with self.subTest(phase=phase):
