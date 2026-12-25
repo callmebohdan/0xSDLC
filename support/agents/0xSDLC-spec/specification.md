@@ -39,6 +39,10 @@ Bad criteria include “works well,” “looks modern,” “secure,” “fast
 
 Every criterion should answer: who, under what precondition, does what, and how do we know?
 
+Trace the criteria back to the original request, including reference-based requirements. For a reference UI, identify the reference revision, relevant states and viewport sizes, and observable differences to resolve. Preserve layout, typography, behavior and action hierarchy when requested. Checking that individual elements exist is insufficient evidence of reference fidelity.
+
+State whether explicit user acceptance is required by the request or project rules, who owns that decision, and which proof can be collected automatically. Keep unresolved product decisions visible. Objective tasks with sufficient direct evidence can complete without an extra acceptance gate.
+
 ## Guardrails and nitpicks
 
 - Separate product requirements from implementation suggestions.

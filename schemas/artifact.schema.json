@@ -5,10 +5,13 @@
   "type": "object",
   "required": ["schema_version", "task_id", "phase", "status"],
   "properties": {
-    "schema_version": {"enum": ["0.1", "0.2"]},
+    "schema_version": {"enum": ["0.1", "0.2", "0.3"]},
     "task_id": {"type": "string", "minLength": 1},
     "phase": {"type": "string", "minLength": 1},
     "status": {"enum": ["ready", "needs-review", "blocked", "verified"]},
+    "criteria_outcome": {"enum": ["pass", "fail", "blocked", "needs-review"]},
+    "acceptance_status": {"enum": ["not-required", "pending", "accepted", "rejected"]},
+    "acceptance_evidence": {"type": "string"},
     "decision": {"enum": ["approve", "fix", "needs-review"]},
     "test_outcome": {"enum": ["pass", "fail", "needs-review"]},
     "blocking_findings": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
@@ -21,8 +24,109 @@
     {"if": {"properties": {"status": {"const": "verified"}}}, "then": {"properties": {"phase": {"const": "verify"}}}},
     {"if": {"properties": {"phase": {"const": "review"}}}, "then": {"required": ["decision"]}},
     {"if": {"properties": {"decision": {"const": "fix"}}}, "then": {"required": ["blocking_findings"]}},
-    {"if": {"properties": {"phase": {"const": "test"}, "schema_version": {"const": "0.2"}}}, "then": {"required": ["test_outcome"]}},
-    {"if": {"properties": {"phase": {"const": "test"}, "test_outcome": {"const": "fail"}}}, "then": {"required": ["blocking_findings"]}}
+    {"if": {"properties": {"phase": {"const": "test"}, "schema_version": {"enum": ["0.2", "0.3"]}}}, "then": {"required": ["test_outcome"]}},
+    {"if": {"properties": {"phase": {"const": "test"}, "test_outcome": {"const": "fail"}}}, "then": {"required": ["blocking_findings"]}},
+    {
+      "if": {
+        "required": [
+          "phase"
+        ],
+        "properties": {
+          "phase": {
+            "const": "verify"
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "schema_version"
+            ],
+            "properties": {
+              "schema_version": {
+                "const": "0.3"
+              }
+            }
+          },
+          {
+            "required": [
+              "criteria_outcome"
+            ]
+          },
+          {
+            "required": [
+              "acceptance_status"
+            ]
+          },
+          {
+            "required": [
+              "acceptance_evidence"
+            ]
+          }
+        ]
+      },
+      "then": {
+        "required": [
+          "criteria_outcome",
+          "acceptance_status"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "verified"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "criteria_outcome": {
+                  "const": "pass"
+                },
+                "acceptance_status": {
+                  "enum": [
+                    "not-required",
+                    "accepted"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "acceptance_status": {
+                  "enum": [
+                    "accepted",
+                    "rejected"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "acceptance_evidence"
+              ],
+              "properties": {
+                "acceptance_evidence": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S",
+                  "not": {
+                    "enum": [
+                      "null",
+                      "none",
+                      "unknown",
+                      "[]"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
   ],
   "additionalProperties": true
 }

@@ -40,6 +40,14 @@ Open each phase before working on it. Read the returned prompt and write the pha
 
 Close on the same host and clock epoch. If the phase was abandoned or its clock is unavailable, run `native interrupt "<task-directory>" <attempt-id>` before retrying. The interruption records recovery time separately and leaves the actual finish and elapsed time unknown. Native attempts store unavailable adapter and provider metrics as `null`.
 
+## Verification and acceptance
+
+New verification artifacts use schema `0.3`. `criteria_outcome` records whether all required criteria passed. `acceptance_status` records `not-required`, `pending`, `accepted` or `rejected` independently. Accepted and rejected decisions cite an explicit human response in `acceptance_evidence`. A verified outcome requires passing criteria and any required acceptance. Ordinary objective tasks can use `not-required`.
+
+`route.json.verification` retains these decisions and the exact report path. `status` displays both outcomes. Legacy reports remain readable with unknown values where fields were absent. This is metadata enforcement, with visual comparison and decision evidence still supplied by the agent and human.
+
+When acceptance is pending, use the existing `resume <task> --resolve-review "<explicit decision reference>"` flow. Open verification again, cite the decision in the new report, and re-evaluate the criteria before closing. Resume alone does not establish acceptance or change a criterion. Prior attempts remain available.
+
 ## Reading telemetry
 
 - `route.json` stores every phase attempt under `phase_states.<phase>.attempt_history`. An attempt has an ID, UTC start/end, monotonic wall duration, outcome, report paths, call IDs, and Git HEAD at the phase boundaries when available. Git HEAD identifies the commit. It does not attest to a clean working tree.

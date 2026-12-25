@@ -10,4 +10,14 @@ Optional attempt history, nullable usage totals, and per-metric coverage extend 
 
 The optional `git_branch` route field records the branch at task creation independently of the task ID. It is `null` outside a named Git branch; older routes without the field remain valid.
 
+## Artifact schema 0.3
+
+New verification reports use `0.3`. They require `criteria_outcome` (`pass`, `fail`, `blocked`, `needs-review`) and `acceptance_status` (`not-required`, `pending`, `accepted`, `rejected`). Accepted or rejected decisions require a nonempty explicit human decision reference in `acceptance_evidence`. `verified` requires `criteria_outcome: pass` and acceptance `not-required` or `accepted`.
+
+Artifact schemas `0.1` and `0.2` remain valid. No historical report is rewritten. Reports without the new fields retain unknown criterion/acceptance summaries rather than acquiring inferred acceptance. If a legacy verification report supplies the new fields, their consistency is checked. Version `0.2` and `0.3` test artifacts both require `test_outcome`.
+
+Route schema `0.5` gains an optional `verification` summary with the artifact path, report status, criterion result, acceptance status and decision reference. Missing legacy values are null. Native and adapter execution both populate it, including honest stops. The `status` command displays criterion and acceptance outcomes when available.
+
+The validator enforces consistency of declared metadata. It cannot independently establish visual fidelity, completeness of criteria or authenticity of a cited human decision. Those require the direct evidence and explicit responses specified by the phase contracts.
+
 Schema changes must include migration behavior, regression tests, and release notes. Never rewrite old task artifacts solely to make them appear current.

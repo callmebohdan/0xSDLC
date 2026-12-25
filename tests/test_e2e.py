@@ -80,6 +80,54 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(route["current_phase"], "verify")
         self.assertIn("requires status: verified", route["phase_states"]["verify"]["reason"])
 
+    def test_verification_and_acceptance_are_separate_adapter_decisions(self) -> None:
+        cases = (
+            ("reference-ui-mismatch", "needs-review", "fail", "pending"),
+            ("acceptance-pending", "needs-review", "pass", "pending"),
+            ("accepted", "completed", "pass", "accepted"),
+            ("complete", "completed", "pass", "not-required"),
+        )
+        for mode, status, criteria, acceptance in cases:
+            with self.subTest(mode=mode):
+                result = self.run_cli("autopilot", "verify notification preferences", "--kind", "small", "--execute", "--full", mode=mode)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                task = self.latest_task()
+                route = self.route(task)
+                self.assertEqual(route["status"], status)
+                self.assertEqual(route["verification"]["criteria_outcome"], criteria)
+                self.assertEqual(route["verification"]["acceptance_status"], acceptance)
+                self.assertIn(f"acceptance={acceptance}", self.run_cli("status").stdout)
+
+    def test_reference_mismatch_cannot_claim_verified(self) -> None:
+        result = self.run_cli("autopilot", "verify notification preferences", "--kind", "small", "--execute", "--full", mode="reference-ui-false-success")
+        self.assertEqual(result.returncode, 3, result.stderr)
+        route = self.route(self.latest_task())
+        self.assertEqual(route["status"], "blocked")
+        self.assertIn("passing criteria and satisfied acceptance", route["phase_states"]["verify"]["reason"])
+
+    def test_native_acceptance_pending_stops_and_resume_preserves_prior_report(self) -> None:
+        result = self.run_cli("autopilot", "verify notification preferences", "--native", "--phase", "verify")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        task = self.latest_task()
+        opened = json.loads(self.run_cli("native", "open", task.name, "verify").stdout)
+        report = f'---\nschema_version: "0.3"\ntask_id: "{task.name}"\nphase: verify\n'
+        pending = report + 'status: needs-review\ncriteria_outcome: pass\nacceptance_status: pending\n---\n\nManual acceptance is pending.\n'
+        artifact = Path(opened["artifact"])
+        artifact.write_text(pending, encoding="utf-8")
+        result = self.run_cli("native", "close", task.name, opened["attempt_id"], "--outcome", "succeeded")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.route(task)["status"], "needs-review")
+        self.assertEqual(self.route(task)["verification"]["acceptance_status"], "pending")
+        result = self.run_cli("resume", task.name, "--resolve-review", "Synthetic user response A1 accepts this fixture revision")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        opened = json.loads(self.run_cli("native", "open", task.name, "verify").stdout)
+        Path(opened["artifact"]).write_text(report + 'status: verified\ncriteria_outcome: pass\nacceptance_status: accepted\nacceptance_evidence: "Synthetic user response A1 accepts this fixture revision"\n---\n', encoding="utf-8")
+        result = self.run_cli("native", "close", task.name, opened["attempt_id"], "--outcome", "succeeded")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.route(task)["status"], "completed")
+        self.assertEqual(self.route(task)["verification"]["acceptance_status"], "accepted")
+        self.assertEqual(artifact.read_text(encoding="utf-8"), pending)
+
     def test_native_cannot_complete_unverified_route(self) -> None:
         result = self.run_cli("autopilot", "verify this change", "--native", "--phase", "verify")
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -22,6 +22,8 @@ Maintain a small, sanitized set of representative tasks: one local bug, one stan
 
 The dependency-free baseline is encoded in `tests/scenarios/l3-readiness.json` and exercised by `tests/fake_adapter.py`. It covers completion, artifact-declared blocking, read-only modes, approval/resume, adapter crash, malformed output, test/review fix and retest loops, human review resolution, interrupted execution, adaptive routing, optional quality control, telemetry, and missing-project-instruction bootstrap.
 
+The synthetic [reference_ui_mismatch](../tests/scenarios/reference_ui_mismatch/README.md) case evaluates whether an agent catches a reference requirement omitted from a reduced specification, even when element checks pass. It includes self-contained reference and candidate screens, reproducible structural checks, and an evaluator rubric. Run it separately as an agent behavior evaluation. The fake-adapter suite does not measure its visual judgment or acceptance behavior.
+
 Run structural checks first, then the narrowest relevant task checks. A harness change is acceptable only when it preserves or improves the expected route and evidence while not adding unmeasured calls to ordinary tasks.
 
 ## Cost decisions

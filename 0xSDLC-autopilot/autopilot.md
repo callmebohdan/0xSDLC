@@ -28,7 +28,7 @@ Fold intake into `specify`: the brief is captured deterministically and the spec
 4. State transitions are recorded atomically. Phase states are `pending`, `running`, `succeeded`, `failed`, `blocked`, `needs-approval`, `needs-review`, and `skipped`.
 5. Resume from the same directory. Do not recreate or overwrite prior artifacts to make a route appear clean.
 
-Route schema `0.5` and artifact schema `0.2` are current. Existing route `0.2`â€“`0.4` and artifact `0.1` state remains readable through explicit migration rules. Unknown schema versions stop instead of being guessed into compatibility.
+Route schema `0.5` and artifact schema `0.3` are current. Existing route `0.2`-`0.4` and artifact `0.1`/`0.2` state remains readable through explicit migration rules. Unknown schema versions stop instead of being guessed into compatibility.
 
 ## Execution and stop rules
 
@@ -37,6 +37,7 @@ Route schema `0.5` and artifact schema `0.2` are current. Existing route `0.2`â€
 - A phase reports `blocked` when required inputs or safe execution are unavailable. `needs-review` means a human decision or review resolution is required. `needs-approval` is reserved for the explicit approval gate. Autopilot stops in each case; these statuses are not interchangeable.
 - For high-risk or explicitly gated work, stop after plan/design. A human approval states scope and constraints; silence is not approval.
 - Test proves behavior at a chosen level. Review independently searches for defects and weak evidence. Verify maps each required acceptance criterion to current evidence; neither test nor review alone is final verification.
+- Verification records criterion results and user acceptance separately. Required acceptance remains pending until an explicit human response covers the implementation and scope. Objective tasks with sufficient proof can use `not-required`. A failed reference comparison or unmet criterion prevents verification even when automated checks pass.
 - Audit, design, or plan evidence may add a safer `design` or `approval` phase. Every accepted route change records its source and reason; agents may not dynamically remove a required gate.
 - Full execution owns an exclusive task lock. Resume marks any orphaned `running` phase as interrupted, preserves that event, and retries only through a valid state transition.
 

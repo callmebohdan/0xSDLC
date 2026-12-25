@@ -12,6 +12,7 @@ Make the final evidence-based decision for the current task. Verification answer
 ## Procedure
 
 1. Enumerate every in-scope acceptance criterion and definition-of-done item.
+   Compare them with the original request. Record omitted requirements and specification changes explicitly. For reference-based work, preserve the requirement to match the reference and compare relevant states and viewport sizes directly.
 2. Map each criterion to direct evidence: test, command, inspection, artifact, or explicit human decision.
 3. Check that evidence is current, relevant, reproducible, and not merely inferred.
 4. Confirm failed tests, review findings, skipped checks, baseline failures, and environment limitations are resolved or explicitly accepted.
@@ -21,6 +22,11 @@ Make the final evidence-based decision for the current task. Verification answer
 8. State the exact next action if the task cannot be verified.
 
 ## Verification rules
+
+- Write artifact schema `0.3` with `criteria_outcome: pass | fail | blocked | needs-review` and `acceptance_status: not-required | pending | accepted | rejected`. These describe separate decisions. Keep `status: needs-review` or `blocked` until required criteria pass and any required user acceptance is recorded.
+- Determine whether user acceptance is required from the task and project rules. Use `not-required` for objective tasks with sufficient direct proof. Do not add a human gate to every UI change.
+- For `accepted` or `rejected`, include `acceptance_evidence` identifying the decision owner and explicit response for this implementation and scope. Permission to implement, successful tests, and silence do not establish acceptance. A human acceptance decision does not erase failing criteria. Approved requirement changes must be recorded before re-evaluation.
+- List reference differences and outstanding manual checks beside the decision. Element presence and passing behavior checks cannot establish visual fidelity. If rendered comparison cannot be performed, retain that evidence gap.
 
 - Every required criterion needs a row in the evidence table.
 - Give each criterion an explicit result: `pass`, `fail`, `blocked`, `needs-review`, or `not-required`.

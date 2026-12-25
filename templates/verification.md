@@ -1,8 +1,11 @@
 ---
-schema_version: "0.2"
+schema_version: "0.3"
 task_id: "{{task_id}}"
 phase: "verify"
 status: "needs-review"
+criteria_outcome: "needs-review"
+acceptance_status: "not-required"
+acceptance_evidence: ""
 agent: "verifier"
 inputs: ["brief.md", "spec.md", "implementation.md", "test-report.md", "review.md"]
 assumptions: []
@@ -26,6 +29,24 @@ assumptions: []
 
 Use `pass`, `fail`, `blocked`, `needs-review`, or `not-required`. An unavailable environment capability or failed required command keeps the affected criterion `blocked` or `needs-review`; do not mark it passing because unrelated checks passed. Overall status cannot be `verified` while any required criterion is blocked or needs review.
 
+Set `criteria_outcome` to `pass` only when every required criterion passes. Use `fail` for a demonstrated mismatch, `blocked` for unavailable required proof, or `needs-review` for unresolved interpretation. Compare the original request with the specification and list any omitted requirement here before deciding.
+
+## Reference comparison, when required
+
+| Requirement / reference state | Implementation difference | Direct comparison evidence | Result / next action |
+| --- | --- | --- | --- |
+
+Identify the reference revision, states and viewport sizes. Element presence does not establish layout, typography, interaction or visual fidelity. Mark unperformed comparisons explicitly.
+
+## User acceptance
+
+- Required by task / project rule and reason, or why not required:
+- Status matching `acceptance_status`, using `not-required`, `pending`, `accepted` or `rejected`:
+- Decision owner and reference to their explicit response, matching `acceptance_evidence`:
+- Outstanding manual checks / decisions:
+
+Passing checks do not establish human acceptance. Use `pending` until a required decision is recorded. For `accepted` or `rejected`, cite an explicit human response covering this implementation and scope. Earlier permission to implement and silence are insufficient. User acceptance does not turn a failing required criterion into a pass. Record any approved requirement change explicitly before re-evaluation.
+
 ## Required gates
 
 | Gate | Required? | Evidence/approval | Result |
@@ -44,7 +65,7 @@ Use `pass`, `fail`, `blocked`, `needs-review`, or `not-required`. An unavailable
 
 - Status: `verified` / `needs-review` / `blocked`
 - Decision rationale:
-- Accepted by / timestamp, if applicable:
+- Acceptance status and decision reference, if applicable:
 
 ## Handoff
 

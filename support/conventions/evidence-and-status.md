@@ -42,6 +42,12 @@ Assess each acceptance criterion separately. If an environment limitation preven
 
 Artifact status, phase-state status, and route status are separate vocabularies. `needs-approval` means the explicit approval gate is waiting; `needs-review` means human judgment or resolution is required. Never map one to the other. A `failed` phase state records an execution/test outcome; `blocked` means the route cannot safely continue without intervention.
 
+## Verification and user acceptance
+
+Schema `0.3` verification reports record `criteria_outcome` separately from `acceptance_status`. The runner rejects `verified` when criteria fail, lack required proof or need review, or when required acceptance is pending or rejected. `accepted` and `rejected` require an explicit human decision reference in `acceptance_evidence`. Earlier implementation approval and silence are insufficient. User acceptance does not override a failing required criterion.
+
+User acceptance is required only where the task or project rules require that decision. For objective tasks with sufficient evidence, use `acceptance_status: not-required`. Preserve required reference comparisons and outstanding manual checks beside the decision. Legacy reports without these fields have unknown acceptance.
+
 ## Failure classification
 
 Classify failures as one of:
