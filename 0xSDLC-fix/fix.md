@@ -40,7 +40,7 @@ Resolve one specific test failure, review finding, or verification gap with the 
 
 ## Output
 
-Write `fix-report-<attempt>.md` using `templates/fix-report.md`, preserving earlier reports. Replace `<attempt>` with the current bounded fix attempt number. Include reproduction, root cause, change, regression evidence, status, and remaining risks.
+Use the reserved artifact path returned by `native open` during native repair, or write `fix-report-<attempt>.md` during adapter repair, using `templates/fix-report.md` and preserving earlier reports. Replace `<attempt>` with the current bounded fix attempt number. Include reproduction, root cause, change, regression evidence, status, and remaining risks.
 
 ## Completion checklist
 

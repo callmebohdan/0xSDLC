@@ -68,6 +68,23 @@ New verification artifacts use schema `0.3`. `criteria_outcome` records whether 
 
 When acceptance is pending, use the existing `resume <task> --resolve-review "<explicit decision reference>"` flow. Open verification again, cite the decision in the new report, and re-evaluate the criteria before closing. Resume alone does not establish acceptance or change a criterion. Prior attempts remain available.
 
+## Native repair continuation
+
+A recorded product test failure (`test_outcome: fail`) or review fix decision (`decision: fix`) with stable `blocking_findings` IDs can be repaired in the same full native change route. The phase stops at `needs-review`; do not edit source outside an open repair phase. Record the explicit review decision and authorized repair scope:
+
+```text
+python scripts/0xSDLC.py resume "<task-directory>" --repair --resolve-review "Decision reference A1: repair F-001 within the originally approved scope"
+python scripts/0xSDLC.py native open "<task-directory>" fix
+python scripts/0xSDLC.py native close "<task-directory>" <fix-attempt-id> --outcome succeeded
+python scripts/0xSDLC.py native open "<task-directory>" test
+```
+
+Write the report at each returned artifact path and close that phase before opening the next. A reservation runs `fix → test → review`, then returns to the original route for remaining quality-control/verification. A successful fix or review is not a verified task. Previous test/review completion is invalidated when repair begins; original attempts, findings, and reports are retained. A failed retest or review with actionable findings pauses for a new explicit repair decision. Use `--resolve-review` without `--repair` only to revisit the stopped phase's evidence or human decision without making source changes; it does not reserve a repair or reset the budget.
+
+Native and adapter repair reservations share the existing limits: at most two cycles per stable finding and four per route, to bound low-confidence repeated fixes without penalizing unrelated findings. Interrupted or environment-blocked phases retain the in-progress reservation and its attempt history; reopening the same interrupted phase is not a new repair cycle. Never create another session or change a finding ID to bypass a budget. If a retest is environment-blocked, first record changed capability evidence with `--retry-environment` and resume that retest; do not start another fix for the unavailable check.
+
+Only a full native change route with a completed implementation can reserve repairs. Read-only and standalone routes cannot add repair; any original approval gate must already be satisfied and the new scope must remain within it. A CLI-supplied resolution is a declared decision/reference, not authenticated proof of its author. Stop when the scope changes materially or more approval is required.
+
 ## Environment-blocked test and verification retries
 
 For required test/verification evidence that cannot be obtained because of an environment limitation, add stable IDs to the report's `environment_blockers: ["ENV-001"]` metadata and keep the report status `blocked` (or `needs-review` if a human decision is separately required). Describe the affected criterion, exact command/error or evidence path, the missing capability, and the condition that would make a retry useful. Use `environment_blockers: []` when no required evidence is environment-blocked. Do not change IDs for the same unresolved condition merely because a later attempt uses different wording.

@@ -46,6 +46,7 @@ REQUIRED = [
     "scripts/sdlc_core/telemetry.py",
     "scripts/sdlc_core/checks.py",
     "scripts/sdlc_core/environment_retry.py",
+    "scripts/sdlc_core/repair.py",
     "scripts/sdlc_core/project.py",
     "support/agents/0xSDLC-bootstrap/bootstrap.md",
     "support/integrations/README.md",

@@ -70,7 +70,9 @@ Route schema `0.5` and artifact schema `0.3` are current. Existing route `0.2`-`
 
 `review.md` uses `decision: approve | fix | needs-review`. A `fix` decision must name stable `blocking_findings` IDs. Version 0.2 test artifacts use `test_outcome: pass | fail | needs-review`; `fail` must name stable blocking IDs. In change mode, a failed test enters the same bounded `fix → test → review` repair loop as a review finding. Diagnosis and assessment routes never invoke implementation or automatic repair. Numbered loop reports preserve earlier attempts.
 
-It allows two attempts per stable finding and four attempts per route. If stable IDs are missing, a finding persists past its cap, or the reviewer asks for a human decision, autopilot ends at `needs-review`. It never repeats a product failure with an unchanged prompt.
+For a full native change route, a recorded test failure or review fix decision stops at `needs-review`. Continue in the same session with `resume --repair --resolve-review "<explicit decision reference and approved scope>"`, then open/close fix, test, and review in order. Do not edit source during test/review or bypass original approval or environment gates. Use `--resolve-review` without repair only for evidence reassessment, not code changes. A successful repair review still requires final verification.
+
+Both native and adapter repair reservations allow two cycles per stable finding and four per route. If stable IDs are missing, a finding persists past its cap, or the reviewer asks for a human decision, autopilot ends at `needs-review`. It never repeats a product failure with an unchanged prompt.
 
 ## Parallel checks
 

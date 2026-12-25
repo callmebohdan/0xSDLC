@@ -6,6 +6,7 @@ from typing import Any
 
 from .config import ROUTE_SCHEMA_VERSION
 from .environment_retry import BLOCKER_ID_PATTERN
+from .repair import FINDING_ID_PATTERN, require_native_repair_scope
 
 
 ROUTE_REQUIRED = {
@@ -59,3 +60,32 @@ def validate_route(route: dict[str, Any]) -> None:
                 raise ValueError(f"invalid environment retry {field}")
         if gate["retry_attempt_id"] and not gate["retry_evidence"]:
             raise ValueError("environment retry attempt requires recorded changed-condition evidence")
+
+    if route.get("execution") == "native" and "active_repair" in route:
+        active = route["active_repair"]
+        require_native_repair_scope(route)
+        if not isinstance(active, dict) or not {
+            "number", "phase", "previous_attempts", "source_phase", "source_artifact",
+            "source_attempt_id", "resolution", "findings",
+        }.issubset(active):
+            raise ValueError("invalid native active repair")
+        phase = active["phase"]
+        if phase not in {"fix", "test", "review"} or phase not in route["phase_states"]:
+            raise ValueError("invalid native repair phase")
+        if active["source_phase"] not in {"test", "review"}:
+            raise ValueError("invalid native repair source")
+        if (
+            type(active["number"]) is not int or not 0 < active["number"] <= route.get("fix_attempts", 0)
+            or type(active["previous_attempts"]) is not int or active["previous_attempts"] < 0
+        ):
+            raise ValueError("invalid native repair reservation")
+        for field in ("source_artifact", "source_attempt_id", "resolution"):
+            if not isinstance(active[field], str) or not active[field].strip():
+                raise ValueError(f"invalid native repair {field}")
+        ids = active["findings"]
+        if not isinstance(ids, list) or not ids or any(
+            not isinstance(item, str) or not FINDING_ID_PATTERN.fullmatch(item) for item in ids
+        ) or len(ids) != len(set(ids)):
+            raise ValueError("invalid native repair finding IDs")
+        if route.get("environment_retry") and route["environment_retry"]["phase"] != phase:
+            raise ValueError("an environment gate cannot be bypassed through native repair")

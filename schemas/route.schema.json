@@ -68,6 +68,22 @@
         "retry_attempt_id": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/id"}]}
       }
     },
+    "active_repair": {
+      "type": "object",
+      "required": ["number", "phase", "previous_attempts"],
+      "properties": {
+        "number": {"type": "integer", "minimum": 1},
+        "phase": {"enum": ["fix", "test", "review"]},
+        "previous_attempts": {"$ref": "#/$defs/count"},
+        "source_phase": {"enum": ["test", "review"]},
+        "source_artifact": {"type": "string", "minLength": 1},
+        "source_attempt_id": {"$ref": "#/$defs/id"},
+        "findings": {"type": "array", "minItems": 1, "items": {"type": "string"}, "uniqueItems": true},
+        "resolution": {"type": "string", "minLength": 1},
+        "decision_source": {"const": "cli-declared"},
+        "identity_verified": {"const": false}
+      }
+    },
     "git_branch": {"$ref": "#/$defs/nullableString"},
     "classification": {"enum": ["small", "standard", "high-risk"]},
     "routing_decision": {
