@@ -118,12 +118,41 @@
     },
     "phase_states": {"type": "object", "additionalProperties": {"$ref": "#/$defs/phaseState"}},
     "events": {"type": "array", "items": {"type": "object", "required": ["event", "at"], "properties": {"event": {"type": "string"}, "at": {"type": "string"}, "reason": {"type": "string"}}, "additionalProperties": true}},
+    "runtime_identity": {"$ref": "#/$defs/runtimeIdentity"},
+    "prepared_prompt_provenance": {"$ref": "#/$defs/promptProvenance"},
     "telemetry": {"$ref": "#/$defs/telemetry"},
     "legacy_telemetry": {"type": "object"},
     "execution": {"enum": ["adapter", "native", "retrospective"]},
     "created_at": {"type": "string"}
   },
   "$defs": {
+    "runtimeIdentity": {
+      "type": "object",
+      "required": ["algorithm", "sha256", "file_count", "observed_at", "reason", "python_implementation", "python_version", "entrypoint"],
+      "properties": {
+        "algorithm": {"const": "sha256-runner-source-v1"},
+        "sha256": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+        "file_count": {"$ref": "#/$defs/nullableCount"},
+        "observed_at": {"type": "string"},
+        "reason": {"$ref": "#/$defs/nullableString"},
+        "python_implementation": {"type": "string"},
+        "python_version": {"type": "string"},
+        "entrypoint": {"$ref": "#/$defs/nullableString"}
+      }
+    },
+    "promptProvenance": {
+      "type": "object",
+      "required": ["path", "sha256", "reason", "contracts"],
+      "properties": {
+        "path": {"type": "string"},
+        "sha256": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+        "reason": {"$ref": "#/$defs/nullableString"},
+        "contracts": {"type": "array", "items": {
+          "type": "object", "required": ["path", "source", "text_sha256"],
+          "properties": {"path": {"type": "string"}, "source": {"enum": ["installed", "runner-fallback"]}, "text_sha256": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"}}
+        }}
+      }
+    },
     "count": {"type": "integer", "minimum": 0},
     "nullableCount": {"type": ["integer", "null"], "minimum": 0},
     "nullableNumber": {"type": ["number", "null"], "minimum": 0},
@@ -144,6 +173,9 @@
       "required": ["attempt_id", "source", "provenance", "outcome", "started_at", "finished_at", "duration_ms", "commit_start", "commit_end", "call_ids", "artifacts"],
       "properties": {
         "attempt_id": {"$ref": "#/$defs/id"},
+        "runtime_identity": {"$ref": "#/$defs/runtimeIdentity"},
+        "runtime_identity_end": {"$ref": "#/$defs/runtimeIdentity"},
+        "prompt_provenance": {"$ref": "#/$defs/promptProvenance"},
         "source": {"enum": ["adapter", "native"]},
         "provenance": {"enum": ["captured", "retrospective"]},
         "outcome": {"enum": ["running", "succeeded", "failed", "blocked", "needs-review", "interrupted"]},

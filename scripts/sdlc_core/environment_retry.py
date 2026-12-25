@@ -102,7 +102,7 @@ def resolve_environment_retry(route: dict[str, Any], evidence: str | None) -> bo
     gate["retry_evidence"] = evidence.strip()
     gate["retry_attempt_id"] = None
     route.setdefault("events", []).append({
-        "event": "environment-retry-recorded", "at": utc_now(), **gate, "reason": evidence.strip(),
+        "event": "environment-retry-recorded", "at": utc_now(), **gate, "reason": evidence.strip(), "evidence_source": "cli-declared",
     })
     return True
 

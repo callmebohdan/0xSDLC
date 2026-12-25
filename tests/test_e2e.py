@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import subprocess
 import sys
@@ -69,6 +70,15 @@ class EndToEndTests(unittest.TestCase):
         route = self.route(self.latest_task())
         self.assertEqual(route["status"], "completed")
         self.assertEqual(route["telemetry"]["calls"], 6)
+        self.assertRegex(route["runtime_identity"]["sha256"], r"^[0-9a-f]{64}$")
+        for state in route["phase_states"].values():
+            for attempt in state.get("attempt_history", []):
+                self.assertEqual(attempt["runtime_identity"]["sha256"], route["runtime_identity"]["sha256"])
+                self.assertEqual(attempt["runtime_identity_end"]["sha256"], route["runtime_identity"]["sha256"])
+        for call in self.metrics(self.latest_task()):
+            prompt = call["prompt_provenance"]
+            self.assertEqual(prompt["sha256"], hashlib.sha256((self.latest_task() / prompt["path"]).read_bytes()).hexdigest())
+            self.assertTrue(prompt["contracts"])
         self.assertGreater(route["telemetry"]["input_tokens"], 0)
         self.assertTrue((self.latest_task() / "project-profile.json").is_file())
 
@@ -681,9 +691,15 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         task = self.latest_task()
         self.assertEqual(self.route(task)["status"], "needs-approval")
-        resumed = self.run_cli("resume", task.name, "--approve", "reviewed test scope", "--execute", "--full")
+        resumed = self.run_cli("resume", task.name, "--approve", "reviewed test scope", "--decision-actor", "human", "--decision-reference", "Synthetic approval A1", "--execute", "--full")
         self.assertEqual(resumed.returncode, 0, resumed.stderr)
         self.assertEqual(self.route(task)["status"], "completed")
+        provenance = self.route(task)["phase_states"]["approval"]["decision_provenance"]
+        self.assertEqual(provenance["claimed_actor"], "human")
+        self.assertEqual(provenance["reference"], "Synthetic approval A1")
+        self.assertFalse(provenance["identity_verified"])
+        self.assertFalse(provenance["reference_verified"])
+        self.assertIn("Declared approval", (task / "approval.md").read_text(encoding="utf-8"))
 
     def test_adapter_crash_is_preserved(self) -> None:
         result = self.run_cli("autopilot", "fix local label", "--kind", "small", "--workspace", str(self.workspace), "--execute", "--full", mode="crash")
@@ -725,7 +741,7 @@ class EndToEndTests(unittest.TestCase):
         route = self.route(task)
         self.assertEqual(route["status"], "completed")
         self.assertTrue((task / "review-before-human-resolution.md").is_file())
-        self.assertTrue(any(event["event"] == "human-review-resolved" for event in route["events"]))
+        self.assertTrue(any(event["event"] == "review-resolution-recorded" and event["decision_provenance"]["identity_verified"] is False for event in route["events"]))
         self.assertTrue(any(event["event"] == "phase-reopened" for event in route["events"]))
 
     def test_interrupted_phase_recovers_on_resume(self) -> None:

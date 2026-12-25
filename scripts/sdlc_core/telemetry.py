@@ -11,6 +11,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from .provenance import runtime_identity
 from .storage import read_json, utc_now, write_json, write_text
 
 
@@ -38,6 +39,7 @@ def open_attempt(workspace: Path, source: str, model: str, started_at: str) -> d
     start = time.monotonic()
     attempt = {
         "attempt_id": uuid.uuid4().hex, "source": source, "provenance": "captured",
+        "runtime_identity": runtime_identity(),
         "started_at": started_at, "finished_at": None, "duration_ms": None, "outcome": "running",
         "monotonic_start": start, "clock_origin": time.time() - start, "host": socket.gethostname(),
         "commit_start": commit_at(workspace), "commit_end": None, "call_ids": [], "artifacts": [],
@@ -57,7 +59,7 @@ def close_attempt(attempt: dict[str, Any], workspace: Path, outcome: str, finish
         raise ValueError("phase clock is unavailable on this host; record an interruption instead")
     if attempt["source"] == "native" and abs(time.time() - time.monotonic() - attempt["clock_origin"]) > 2:
         raise ValueError("phase clock origin changed; record an interruption instead")
-    attempt.update(outcome=outcome, finished_at=finished_at, duration_ms=duration, commit_end=commit_at(workspace))
+    attempt.update(outcome=outcome, finished_at=finished_at, duration_ms=duration, commit_end=commit_at(workspace), runtime_identity_end=runtime_identity())
 
 
 def call_path(task_dir: Path, call_id: str) -> Path:

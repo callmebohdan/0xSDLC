@@ -70,7 +70,7 @@ class NativeRepairTests(unittest.TestCase):
         self.finish("verify", 'status: verified\ncriteria_outcome: pass\nacceptance_status: not-required\nenvironment_blockers: []')
 
     def repair(self, resolution: str = "Synthetic decision A1: repair the recorded finding within approved fixture scope") -> None:
-        self.cli("resume", self.task.name, "--repair", "--resolve-review", resolution)
+        self.cli("resume", self.task.name, "--repair", "--resolve-review", resolution, "--decision-actor", "human", "--decision-reference", "Synthetic decision A1")
 
     def test_review_repair_interrupt_retest_and_review_preserve_same_route(self) -> None:
         self.implement()
@@ -86,6 +86,11 @@ class NativeRepairTests(unittest.TestCase):
         self.assertEqual(route["active_repair"]["source_attempt_id"], first_review["attempt_id"])
         self.assertEqual(route["active_repair"]["findings"], ["R-001"])
         self.assertFalse(route["active_repair"]["identity_verified"])
+        provenance = route["active_repair"]["decision_provenance"]
+        self.assertEqual(provenance["claimed_actor"], "human")
+        self.assertEqual(provenance["reference"], "Synthetic decision A1")
+        self.assertFalse(provenance["identity_verified"])
+        self.assertFalse(provenance["reference_verified"])
         self.assertEqual(route["phase_states"]["test"]["status"], "pending")
         self.assertIn("repair=1:fix", self.cli("status").stdout)
         self.cli("native", "open", self.task.name, "review", expected=2)

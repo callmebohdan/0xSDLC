@@ -103,6 +103,16 @@ This records evidence for one retry, not proof that the criterion passes or that
 
 The gate only acts on declared blocker IDs and recorded evidence; it does not inspect the environment or validate the truth of supplied references. Historical reports without this optional metadata remain readable and retain their existing resume behavior.
 
+## Runtime and decision provenance
+
+New routes and phase attempts record `runtime_identity`, an observed SHA-256 fingerprint of the local runner entry scripts and `scripts/sdlc_core/*.py`, plus Python implementation/version. Completed attempts also record `runtime_identity_end`; historical routes without identity remain unknown rather than being backfilled. A missing or unreadable runner source yields a null digest and an explicit reason.
+
+For initial native/adapter preparation, `prepared_prompt_provenance` identifies the materialized prompt file bytes; native attempts store `prompt_provenance` and adapter call journals store it for each lane/synthesis call. Each record lists the relative resolved library inputs and normalized text SHA-256 actually read (installed or runner fallback); missing optional inputs have null hashes. Prompt file hashes represent the written file, including its project context, not proof that a model consumed it. No model/provider version, executable binary, dynamic code or environment is attested by this inventory. Source can change on disk after import, so it is an observation rather than a signed runtime measurement.
+
+`resume --approve` and `resume --resolve-review` record a CLI-declared decision. Optional `--decision-actor human|agent|unknown` and `--decision-reference "<external decision reference>"` record a claim and reference, never authenticated identity; the runner sets `identity_verified` and `reference_verified` to false. The same metadata applies to bootstrap approval/adoption. New review-resolution events use `review-resolution-recorded` with `legacy_event: human-review-resolved` for readers of the earlier name. Existing events and approvals remain unchanged, with unknown provenance where absent. Verification acceptance evidence is also recorded as artifact-declared, not authenticated.
+
+Agents must still obtain explicit required human approval through their host's authorized interaction surface. The CLI cannot authenticate who supplied its arguments or validate an external reference. Use a real decision reference where available, and do not place credentials or sensitive material in decision text or reference. Keep evidence local and Git-ignored.
+
 ## Reading telemetry
 
 - `route.json` stores every phase attempt under `phase_states.<phase>.attempt_history`. An attempt has an ID, UTC start/end, monotonic wall duration, outcome, report paths, call IDs, and Git HEAD at the phase boundaries when available. Git HEAD identifies the commit. It does not attest to a clean working tree.

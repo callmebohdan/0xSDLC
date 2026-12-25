@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from typing import Any
 
 from .config import PHASE_AGENTS, PHASE_ARTIFACTS, PHASE_CONTRACTS, library_path
+from .provenance import missing_contract, read_contract
 from .storage import read_json
 
 
@@ -42,7 +44,7 @@ def selected_practice_paths(task_dir: Path, phase: str, lane: str) -> list[str]:
     return list(dict.fromkeys(selected))
 
 
-def practice_context(task_dir: Path, phase: str, lane: str) -> str:
+def practice_context(task_dir: Path, phase: str, lane: str, observations: list[dict[str, Any]] | None = None) -> str:
     paths = selected_practice_paths(task_dir, phase, lane)
     if not paths:
         return ""
@@ -50,7 +52,9 @@ def practice_context(task_dir: Path, phase: str, lane: str) -> str:
     for relative in paths:
         path = library_path(relative)
         if path.is_file():
-            sections.append(f"### {relative}\n\n{path.read_text(encoding='utf-8')}")
+            sections.append(f"### {relative}\n\n{read_contract(relative, observations)}")
+        else:
+            missing_contract(relative, observations)
     if not sections:
         return ""
     return "\n## Applicable engineering practices\n\nProject instructions and checked-in tool configuration override these generic supplements.\n\n" + "\n\n".join(sections) + "\n"
@@ -64,15 +68,17 @@ def prompt_for(
     lane: str = "primary",
     output_artifact: str | None = None,
     evidence_inputs: list[str] | None = None,
+    observations: list[dict[str, Any]] | None = None,
 ) -> str:
     contract_relative = "support/engineering-practices/maintainability-review.md" if lane == "maintainability" else PHASE_CONTRACTS.get(phase, "support/adapters/generic.md")
     contract = library_path(contract_relative)
     if not contract.is_file():
-        contract = library_path("support/adapters/generic.md")
+        missing_contract(contract_relative, observations)
+        contract_relative = "support/adapters/generic.md"
     route = json.loads((task_dir / "route.json").read_text(encoding="utf-8"))
     for state in route["phase_states"].values():
         state.pop("attempt_history", None)
-    for field in ("telemetry", "legacy_telemetry"):
+    for field in ("telemetry", "legacy_telemetry", "runtime_identity", "prepared_prompt_provenance"):
         route.pop(field, None)
     mode_guard = ""
     if route.get("mode") in {"diagnose", "assessment"}:
@@ -131,10 +137,10 @@ Use the route's `last_artifact` and `last_synthesis_artifact` paths for complete
 
 ## Phase contract
 
-{contract.read_text(encoding='utf-8')}
+{read_contract(contract_relative, observations)}
 {project_context}
-{practice_context(task_dir, phase, lane)}
+{practice_context(task_dir, phase, lane, observations)}
 ## Global boundaries
 
-{library_path('support/conventions/boundaries.md').read_text(encoding='utf-8')}
+{read_contract('support/conventions/boundaries.md', observations)}
 """
