@@ -2,17 +2,49 @@
 
 0xSDLC is a lightweight, model-neutral harness for reliable software changes with AI coding agents.
 
-It turns an underspecified request into a sequence of inspectable decisions and evidence:
+```mermaid
+flowchart TD
+    request([Request]) --> mode{Change code?}
 
-```text
-request → specification → audit → design → plan → implementation → test → review → verification
+    mode -->|No: diagnose| diagnose["Audit → Test → Review<br/>→ QC* → Verify"]
+    mode -->|No: assess| assess["Specify → Audit → Design* → Plan<br/>→ Review → QC* → Verify"]
+    diagnose --> report([Findings, no code changes])
+    assess --> report
+
+    mode -->|Yes| specify["Specify<br/>(skipped for small tasks)"]
+    specify --> audit[Audit]
+    audit --> design["Design*"]
+    design --> plan[Plan]
+    plan --> approval{{"Human approval*<br/>(high-risk or requested)"}}
+    approval --> implement[Implement]
+    implement --> test[Test]
+    test -->|Pass| review[Review]
+    review -->|Approve| quality["Quality control*"]
+    quality --> verify[Verify]
+    verify -->|Proven| done([Verified])
+
+    test -->|Defect| repair{{"Repair gate<br/>(scope, approval, budget)"}}
+    review -->|Defect| repair
+    repair -->|Allowed| fix["Fix<br/>(max 2 per finding, 4 per task)"]
+    fix --> test
+    repair -->|Not allowed| human([Stop for human decision])
+    verify -->|Proof missing| human
+
+    done -.->|Repair follow-up| repair
+    done -.->|Verify-only| verify
+    done -.->|New scope| linked([New linked session])
+
+    classDef gate fill:#fff3cd,stroke:#b7791f,color:#1f2937
+    classDef stop fill:#fde2e2,stroke:#b91c1c,color:#1f2937
+    classDef good fill:#dcfce7,stroke:#15803d,color:#1f2937
+    class approval,repair gate
+    class human stop
+    class done,report good
 ```
 
-When review finds a defect, the harness routes the task through a bounded recovery loop:
+\* Optional phases. Design and approval are required for high-risk changes; approval may also be requested. Quality control (QC) runs only when requested, including read-only routes. Verification requires proven criteria and satisfied acceptance; missing proof or acceptance stops the task. Native repair requires an explicit scoped decision and stable findings; adapter repair may proceed within the authorized scope and budget. Any phase can stop for missing input or evidence; an environment blocker requires changed-condition evidence before retry.
 
-```text
-review → fix → test → review
-```
+Dashed follow-up paths apply only to completed full native change sessions. Such a session can reopen only after required approvals are satisfied and with a reason, stable finding IDs and a decision reference. A same-scope repair repeats fix, test, review, routed quality control and verification within the existing budget. An evidence/acceptance-only follow-up repeats verification without code changes. New scope starts a separate linked session (`--parent-task`); prior completion and evidence are preserved.
 
 The goal is not to make an AI agent autonomous at any cost. The goal is to make AI-assisted engineering understandable, repeatable, recoverable, and safe enough to supervise.
 
