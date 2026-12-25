@@ -124,6 +124,42 @@ def _ci_profile(workspace: Path) -> tuple[list[dict[str, Any]], list[str]]:
     return entries, [entry["path"] for entry in entries]
 
 
+def _documented_command(command: str, instructions: str) -> bool:
+    """Match known command-family spellings, not arbitrary shell equivalence."""
+    parts = command.lower().split()
+    if not parts:
+        return False
+    if parts[0] == "ctest":
+        signatures = [("ctest",)]
+    elif len(parts) >= 3 and parts[:2] == ["npm", "run"]:
+        script = parts[2]
+        signatures = [("npm", "run", script), ("npm", "run-script", script)]
+        # npm has a dedicated test shorthand, not a shorthand for every script.
+        if script == "test":
+            signatures.append(("npm", "test"))
+    elif parts[:3] == ["python", "-m", "pytest"]:
+        signatures = [
+            ("python", "-m", "pytest"), ("python3", "-m", "pytest"),
+            ("py", "-m", "pytest"), ("pytest",),
+        ]
+    else:
+        signatures = [tuple(parts[:2])]
+
+    for signature in signatures:
+        tokens = []
+        for index, token in enumerate(signature):
+            literal = re.escape(token)
+            if index == 0:
+                literal += r"(?:\.exe|\.cmd)?" if token == "npm" else r"(?:\.exe)?"
+            # A simple quoted token is still a documented invocation.
+            tokens.append(r"(?:" + literal + r"|'" + literal + r"'|\"" + literal + r"\")")
+        # Do not confuse test, testing, test:unit, or an option/name suffix.
+        pattern = r"(?<![\w.:-])" + r"[ \t]+".join(tokens) + r"(?![\w.:-])"
+        if re.search(pattern, instructions, re.I):
+            return True
+    return False
+
+
 def assess_agents(existing: str | None, profile: dict[str, Any], source_hash: str | None = None) -> dict[str, Any]:
     """Find concrete gaps that block AGENTS.md from serving as project guidance."""
     if existing is None:
@@ -142,12 +178,7 @@ def assess_agents(existing: str | None, profile: dict[str, Any], source_hash: st
         command = commands.get(name)
         if not command:
             continue
-        parts = command.lower().split()
-        if parts[0] == "ctest":
-            signature = "ctest"
-        else:
-            signature = " ".join(parts[:3] if parts[:2] in (["npm", "run"], ["python", "-m"]) else parts[:2])
-        if signature and signature not in lowered:
+        if not _documented_command(command, text):
             findings.append(f"The detected `{command}` {name} command is not documented in AGENTS.md.")
     if not commands and not re.search(r"\b(test|build|lint|check|verify)\b", lowered):
         findings.append("AGENTS.md does not explain how to verify changes or where to find verification guidance.")
@@ -268,7 +299,7 @@ CI commands are read from configuration and are not executed by `init`.
 
 {findings}
 
-This report is heuristic and evidence-based. Review the cited repository files before relying on inferred commands. A draft is available when AGENTS.md is missing or has findings; adopting it requires an explicit review decision.
+This report is heuristic and evidence-based. Command mentions recognize a few known invocation spellings, not arbitrary shell equivalence or successful execution. Review the cited repository files before relying on inferred commands. A draft is available when AGENTS.md is missing or has findings; adopting it requires an explicit review decision.
 """
 
 
