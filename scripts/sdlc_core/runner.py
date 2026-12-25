@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from .artifacts import list_value, parse_front_matter, validate_artifact
+from .artifacts import list_value, parse_front_matter, record_verification, validate_artifact
 from .config import ALLOWED_TRANSITIONS, MAX_FIX_ATTEMPTS_PER_FINDING, MAX_TOTAL_FIX_ATTEMPTS, PHASE_ARTIFACTS
 from .prompts import prompt_for, sibling_artifact
 from .providers import adapter_command, load_profile
@@ -202,6 +202,8 @@ def run_phase(
         finish_attempt(task_dir, workspace, route, phase, "blocked", reason=f"invalid required artifact: {exc}")
         return 3
     state["last_artifact"] = primary
+    if phase == "verify":
+        record_verification(route, metadata[primary], primary)
     if any(item["status"] == "blocked" for item in metadata.values()):
         finish_attempt(task_dir, workspace, route, phase, "blocked", reason="phase artifact reports blocked")
         return 3

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .artifacts import validate_artifact
+from .artifacts import record_verification, validate_artifact
 from .config import PHASE_ARTIFACTS
 from .prompts import prompt_for
 from .routing import apply_route_directives
@@ -39,6 +39,8 @@ def close_phase(task_dir: Path, route: dict[str, Any], attempt_id: str, outcome:
         raise ValueError(f"no open native phase for attempt {attempt_id}")
     artifact = state["attempt_history"][-1]["artifacts"][0]
     metadata = validate_artifact(task_dir / artifact, task_dir.name, phase)
+    if phase == "verify":
+        record_verification(route, metadata, artifact)
     if metadata["status"] in {"blocked", "needs-review"}:
         outcome = metadata["status"]
     if outcome == "succeeded" and (

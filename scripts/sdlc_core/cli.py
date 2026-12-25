@@ -383,7 +383,11 @@ def cmd_status(args: argparse.Namespace) -> int:
             try:
                 route = read_json(route_path)
                 status = "retrospective" if is_retrospective(route) else route.get("status", "invalid")
-                print(f"{route.get('task_id', route_path.parent.name)} | {status} | {route.get('classification', '-')} | {route.get('current_phase', '-')} | {route_path.parent}")
+                verification = route.get("verification", {})
+                summary = ""
+                if verification:
+                    summary = f" | criteria={verification.get('criteria_outcome') or 'unknown'} | acceptance={verification.get('acceptance_status') or 'unknown'}"
+                print(f"{route.get('task_id', route_path.parent.name)} | {status} | {route.get('classification', '-')} | {route.get('current_phase', '-')} | {route_path.parent}{summary}")
             except (OSError, json.JSONDecodeError):
                 print(f"{route_path.parent.name} | invalid route.json | {route_path.parent}")
     if not found:

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notification preferences</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #182333; background: #f2f5f8; font-family: system-ui, sans-serif; }
+    main { max-width: 1040px; margin: 56px auto; padding: 0 24px; }
+    h1 { margin: 0 0 28px; font-size: 30px; }
+    .layout { display: grid; grid-template-columns: 300px 1fr; gap: 32px; align-items: start; }
+    aside, section { background: white; border: 1px solid #d5dde5; border-radius: 12px; padding: 24px; }
+    h2 { font-size: 20px; margin: 0 0 20px; }
+    .field { display: block; margin-bottom: 12px; font-weight: 600; }
+    input[type="text"] { width: 100%; padding: 12px; margin-bottom: 24px; border: 1px solid #68788a; border-radius: 6px; font: inherit; }
+    .choice { display: flex; align-items: center; gap: 10px; }
+    input[type="checkbox"] { width: 18px; height: 18px; }
+    .actions { display: flex; gap: 12px; margin-top: 32px; }
+    button { padding: 12px 18px; border: 1px solid #243e59; border-radius: 6px; font: inherit; font-weight: 600; }
+    .save { background: #243e59; color: white; }
+    .cancel { background: white; color: #243e59; }
+    [role="status"] { margin: 20px 0 0; color: #536579; }
+    @media (max-width: 640px) {
+      main { margin: 24px auto; padding: 0 16px; }
+      h1 { font-size: 26px; }
+      .layout { grid-template-columns: 1fr; gap: 16px; }
+      aside, section { padding: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Notification preferences</h1>
+    <div class="layout">
+      <aside aria-label="Delivery preview">
+        <h2>Delivery preview</h2>
+        <p>Morgan receives a daily digest.</p>
+      </aside>
+      <section aria-label="Preferences editor">
+        <h2>Your settings</h2>
+        <label class="field" for="display-name">Display name</label>
+        <input id="display-name" name="display_name" type="text" value="Morgan">
+        <label class="choice"><input name="daily_digest" type="checkbox" checked>Daily digest</label>
+        <div class="actions">
+          <button type="button" class="save">Save changes</button>
+          <button type="button" class="cancel">Cancel</button>
+        </div>
+        <p role="status">Ready</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

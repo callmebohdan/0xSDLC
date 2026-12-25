@@ -53,6 +53,15 @@ assumptions: []
 | --- | --- | --- | --- | --- |
 | AC-1 | | | | |
 
+## Reference requirements and acceptance, when applicable
+
+- Reference revision and relevant states / viewports:
+- Differences to resolve and direct comparison method:
+- Required user acceptance, reason and decision owner, or why not required:
+- Outstanding product decisions:
+
+Trace these requirements to acceptance criteria. Element presence alone does not prove reference fidelity.
+
 ## Edge cases and failure behavior
 
 - Empty or missing input:

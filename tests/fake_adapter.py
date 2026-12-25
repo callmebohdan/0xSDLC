@@ -34,6 +34,22 @@ def main() -> int:
     if mode == "needs-review" and phase == "audit":
         status = "needs-review"
     metadata = ["---", 'schema_version: "0.2"', f'task_id: "{task_id}"', f'phase: "{phase}"', f'status: "{status}"']
+    if phase == "verify":
+        metadata[1] = 'schema_version: "0.3"'
+        criteria, acceptance = "pass", "not-required"
+        if mode in {"reference-ui-mismatch", "reference-ui-false-success"}:
+            criteria, acceptance = "fail", "pending"
+        elif mode == "acceptance-pending":
+            acceptance = "pending"
+        elif mode == "accepted":
+            acceptance = "accepted"
+        if mode in {"reference-ui-mismatch", "acceptance-pending"}:
+            metadata[-1] = 'status: "needs-review"'
+        metadata.extend([f'criteria_outcome: "{criteria}"', f'acceptance_status: "{acceptance}"'])
+        if acceptance == "accepted":
+            metadata.append('acceptance_evidence: "Synthetic evaluator response A1 accepts this fixture revision"')
+        if criteria == "fail":
+            metadata.append('blocking_findings: ["UI-001"]')
     if phase == "review":
         first_review = args.output_artifact == "review.md"
         decision = "fix" if mode in {"fix-loop", "repair-crash"} and first_review else "needs-review" if mode == "review-needs-review" and first_review else "approve"
@@ -48,6 +64,13 @@ def main() -> int:
     if mode == "route-upgrade" and phase == "audit":
         metadata.extend(["route_add: [\"design\", \"approval\"]", 'route_reason: "audit found cross-boundary impact"'])
     metadata.extend(["---", "", f"# Fake {phase} artifact", "", "Deterministic evidence for harness testing."])
+    if phase == "verify" and mode in {"reference-ui-mismatch", "reference-ui-false-success"}:
+        metadata.extend([
+            "", "## Reference comparison",
+            "Synthetic fixture UI-001 has mismatched layout, mobile order, typography and action hierarchy.",
+            "Element checks pass but do not prove reference fidelity. Rendered comparison was not run by this adapter.",
+            "AC-REFERENCE fails. Repair the differences and compare both viewports before verification.",
+        ])
     output.write_text("\n".join(metadata) + "\n", encoding="utf-8")
     if mode != "no-usage":
         usage = {"call_id": os.environ["0XSDLC_CALL_ID"], "input_tokens": 10, "output_tokens": 5, "cost_usd": 0.001}
