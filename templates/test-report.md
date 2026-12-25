@@ -4,6 +4,7 @@ task_id: "{{task_id}}"
 phase: "test"
 status: "ready"
 test_outcome: "pass"
+environment_blockers: []
 agent: "tester"
 inputs: ["spec.md", "implementation.md", "audit.md"]
 assumptions: []
@@ -48,7 +49,7 @@ Use `pass`, `fail`, `blocked`, `needs-review`, or `not-required`. If a required 
 | Failure | Classification | Exact command / working directory / exit code | Exact error excerpt or stderr artifact path | Impact | Owner/next action |
 | --- | --- | --- | --- | --- | --- |
 
-Preserve the original command and concise error output (or a path to the complete stderr artifact) before trying a workaround. Classify platform, dependency, network, service, and permission failures as `environment`; record the workaround and rerun as separate evidence. Redact secrets and personal data, not diagnostic details needed to reproduce the failure.
+Use stable `environment_blockers` IDs for unavailable required evidence, with the missing capability and condition/evidence needed for a retry. Do not create a new ID for the same unresolved blocker. Preserve the original command and concise error output (or a path to the complete stderr artifact) before trying a workaround. Classify platform, dependency, network, service, and permission failures as `environment`; record the workaround and rerun as separate evidence. Redact secrets and personal data, not diagnostic details needed to reproduce the failure.
 
 ## Coverage gaps and limitations
 

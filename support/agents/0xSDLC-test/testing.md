@@ -57,7 +57,7 @@ Tests must exercise requested behavior, not merely import code or assert that a 
 
 Stop with `blocked` when a required fixture, dependency, service, or permission is unavailable. Do not change source or weaken tests to obtain a green result.
 
-When a required check is environment-blocked, mark its acceptance criterion `blocked` or `needs-review`; keep unrelated passing criteria separate. The overall test outcome must be `needs-review`, not `pass`, when required validation could not run.
+When a required check is environment-blocked, declare a stable ID in `environment_blockers`, preserve the exact missing capability and error evidence, and stop until a relevant condition changes. Use `[]` when no required checks are environment-blocked. Resume with fresh changed-condition evidence using `resume --retry-environment`; do not merely rerun the blocked phase. Mark its acceptance criterion `blocked` or `needs-review`; keep unrelated passing criteria separate. The overall test outcome must be `needs-review`, not `pass`, when required validation could not run.
 
 ## Cost-aware context
 

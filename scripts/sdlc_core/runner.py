@@ -12,6 +12,7 @@ from typing import Any
 
 from .artifacts import list_value, parse_front_matter, record_verification, validate_artifact
 from .config import ALLOWED_TRANSITIONS, MAX_FIX_ATTEMPTS_PER_FINDING, MAX_TOTAL_FIX_ATTEMPTS, PHASE_ARTIFACTS
+from .environment_retry import consume_environment_retry, record_environment_blockers
 from .prompts import prompt_for, sibling_artifact
 from .providers import adapter_command, load_profile
 from .routing import apply_route_directives
@@ -97,6 +98,7 @@ def start_attempt(task_dir: Path, workspace: Path, route: dict[str, Any], phase:
     if "running" not in ALLOWED_TRANSITIONS.get(state["status"], set()):
         raise ValueError(f"cannot open phase {phase}: {state['status']}")
     attempt = open_attempt(workspace, route.get("execution", "adapter"), route["model"], utc_now())
+    consume_environment_retry(route, phase, attempt["attempt_id"])
     state.setdefault("attempt_history", []).append(attempt)
     state["lanes"] = {"primary": {"status": "pending"}}
     for field in ("last_artifact", "last_synthesis_artifact"):
@@ -198,6 +200,7 @@ def run_phase(
         return next(result for result in results if result)
     try:
         metadata = {artifact: validate_artifact(task_dir / artifact, task_dir.name, phase) for _, artifact in lanes}
+        record_environment_blockers(route, metadata[primary], primary)
     except (OSError, ValueError) as exc:
         finish_attempt(task_dir, workspace, route, phase, "blocked", reason=f"invalid required artifact: {exc}")
         return 3

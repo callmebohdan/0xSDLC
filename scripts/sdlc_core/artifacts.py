@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from .config import ARTIFACT_SCHEMA_VERSION, VALID_ARTIFACT_STATUS
+from .environment_retry import validate_blockers
 
 
 SUPPORTED_ARTIFACT_SCHEMAS = {"0.1", "0.2", ARTIFACT_SCHEMA_VERSION}
@@ -61,6 +62,7 @@ def validate_artifact(path: Path, task_id: str, phase: str) -> dict[str, str]:
             raise ValueError("failed test artifact requires stable blocking_findings IDs")
     if phase == "verify":
         validate_verification(metadata, required=schema == "0.3")
+    validate_blockers(metadata)
     return metadata
 
 

@@ -43,9 +43,13 @@ def main() -> int:
             acceptance = "pending"
         elif mode == "accepted":
             acceptance = "accepted"
+        if mode == "verify-environment-blocked":
+            criteria = "blocked"
+            metadata[-1] = 'status: "blocked"'
         if mode in {"reference-ui-mismatch", "acceptance-pending"}:
             metadata[-1] = 'status: "needs-review"'
         metadata.extend([f'criteria_outcome: "{criteria}"', f'acceptance_status: "{acceptance}"'])
+        metadata.append('environment_blockers: ["ENV-VERIFY"]' if mode == "verify-environment-blocked" else "environment_blockers: []")
         if acceptance == "accepted":
             metadata.append('acceptance_evidence: "Synthetic evaluator response A1 accepts this fixture revision"')
         if criteria == "fail":
@@ -56,7 +60,12 @@ def main() -> int:
         metadata.extend([f'decision: "{decision}"', 'blocking_findings: ["F-001"]' if decision == "fix" else "blocking_findings: []"])
     if phase == "test":
         failed = mode == "test-failure" and args.output_artifact == "test-report.md"
-        metadata.append(f'test_outcome: "{"fail" if failed else "pass"}"')
+        if mode == "test-environment-blocked":
+            metadata[-1] = 'status: "blocked"'
+            metadata.extend(['test_outcome: "needs-review"', 'environment_blockers: ["ENV-TEST"]'])
+        else:
+            metadata.append(f'test_outcome: "{"fail" if failed else "pass"}"')
+            metadata.append("environment_blockers: []")
         if failed:
             metadata.append('blocking_findings: ["T-001"]')
     if phase == "synthesis" and "review" in args.prompt_file.name:

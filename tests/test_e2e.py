@@ -189,6 +189,139 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(self.route(task)["verification"]["acceptance_status"], "accepted")
         self.assertEqual(artifact.read_text(encoding="utf-8"), pending)
 
+    def test_native_environment_retry_requires_fresh_evidence_and_preserves_reports(self) -> None:
+        result = self.run_cli("autopilot", "verify synthetic fixture", "--native", "--phase", "verify")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        task = self.latest_task()
+        header = f'---\nschema_version: "0.3"\ntask_id: "{task.name}"\nphase: verify\n'
+        blocked = header + 'status: blocked\ncriteria_outcome: blocked\nacceptance_status: not-required\nenvironment_blockers: ["ENV-001"]\n---\n'
+        passed = header + 'status: verified\ncriteria_outcome: pass\nacceptance_status: not-required\nenvironment_blockers: []\n---\n'
+        first = json.loads(self.run_cli("native", "open", task.name, "verify").stdout)
+        first_path = Path(first["artifact"])
+        first_path.write_text(blocked, encoding="utf-8")
+        result = self.run_cli("native", "close", task.name, first["attempt_id"], "--outcome", "succeeded")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        route = self.route(task)
+        self.assertEqual(route["status"], "blocked")
+        self.assertEqual(route["environment_retry"]["blockers"], ["ENV-001"])
+        self.assertIn("environment-retry=required", self.run_cli("status").stdout)
+        self.assertEqual(self.run_cli("native", "open", task.name, "verify").returncode, 2)
+        self.assertEqual(self.run_cli("resume", task.name).returncode, 2)
+        self.assertEqual(self.run_cli("resume", task.name, "--retry-environment", "retry").returncode, 2)
+        self.assertEqual(self.route(task)["phase_states"]["verify"]["attempts"], 1)
+
+        evidence = "Capability probe A1 reports browser now available"
+        result = self.run_cli("resume", task.name, "--retry-environment", evidence)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("environment-retry=recorded", self.run_cli("status").stdout)
+        second = json.loads(self.run_cli("native", "open", task.name, "verify").stdout)
+        second_path = Path(second["artifact"])
+        second_path.write_text(blocked, encoding="utf-8")
+        result = self.run_cli("native", "close", task.name, second["attempt_id"], "--outcome", "blocked")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.route(task)["environment_retry"]["attempt_id"], second["attempt_id"])
+        self.assertEqual(self.run_cli("native", "open", task.name, "verify").returncode, 2)
+        duplicate = self.run_cli("resume", task.name, "--retry-environment", "  " + evidence.upper().replace(" ", "  "))
+        self.assertEqual(duplicate.returncode, 2)
+        self.assertIn("already used", duplicate.stderr)
+
+        result = self.run_cli("resume", task.name, "--retry-environment", "New capability probe A2 confirms working renderer")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        third = json.loads(self.run_cli("native", "open", task.name, "verify").stdout)
+        Path(third["artifact"]).write_text(passed, encoding="utf-8")
+        result = self.run_cli("native", "close", task.name, third["attempt_id"], "--outcome", "succeeded")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        route = self.route(task)
+        self.assertEqual(route["status"], "completed")
+        self.assertNotIn("environment_retry", route)
+        self.assertEqual(route["phase_states"]["verify"]["attempts"], 3)
+        self.assertEqual(first_path.read_text(encoding="utf-8"), blocked)
+        self.assertEqual(second_path.read_text(encoding="utf-8"), blocked)
+        events = [event["event"] for event in route["events"]]
+        self.assertEqual(events.count("environment-blocked"), 2)
+        self.assertEqual(events.count("environment-retry-started"), 2)
+        self.assertEqual(events.count("environment-retry-reported-clear"), 1)
+
+    def test_interrupted_environment_retry_cannot_bypass_gate(self) -> None:
+        result = self.run_cli("autopilot", "verify synthetic fixture", "--native", "--phase", "verify")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        task = self.latest_task()
+        header = f'---\nschema_version: "0.3"\ntask_id: "{task.name}"\nphase: verify\n'
+        first = json.loads(self.run_cli("native", "open", task.name, "verify").stdout)
+        Path(first["artifact"]).write_text(header + 'status: blocked\ncriteria_outcome: blocked\nacceptance_status: not-required\nenvironment_blockers: ["ENV-001"]\n---\n', encoding="utf-8")
+        result = self.run_cli("native", "close", task.name, first["attempt_id"], "--outcome", "blocked")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.run_cli("resume", task.name, "--retry-environment", "Dependency probe A1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        retry = json.loads(self.run_cli("native", "open", task.name, "verify").stdout)
+        result = self.run_cli("native", "interrupt", task.name, retry["attempt_id"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.route(task)["environment_retry"]["retry_attempt_id"], retry["attempt_id"])
+        self.assertEqual(self.run_cli("native", "open", task.name, "verify").returncode, 2)
+        self.assertEqual(self.run_cli("resume", task.name, "--retry-environment", "Dependency probe A1").returncode, 2)
+        result = self.run_cli("resume", task.name, "--retry-environment", "Fresh dependency probe A2")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        third = json.loads(self.run_cli("native", "open", task.name, "verify").stdout)
+        path = Path(third["artifact"])
+        metadata = header + 'status: verified\ncriteria_outcome: pass\nacceptance_status: not-required\n'
+        path.write_text(metadata + '---\n', encoding="utf-8")
+        result = self.run_cli("native", "close", task.name, third["attempt_id"], "--outcome", "succeeded")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("explicitly list environment_blockers", result.stderr)
+        self.assertEqual(self.route(task)["status"], "running")
+        path.write_text(metadata + 'environment_blockers: []\n---\n', encoding="utf-8")
+        self.assertEqual(self.run_cli("native", "close", task.name, third["attempt_id"], "--outcome", "succeeded").returncode, 0)
+        self.assertEqual(self.route(task)["status"], "completed")
+
+    def test_environment_retry_does_not_replace_human_review(self) -> None:
+        result = self.run_cli("autopilot", "verify synthetic fixture", "--native", "--phase", "verify")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        task = self.latest_task()
+        first = json.loads(self.run_cli("native", "open", task.name, "verify").stdout)
+        header = f'---\nschema_version: "0.3"\ntask_id: "{task.name}"\nphase: verify\n'
+        Path(first["artifact"]).write_text(header + 'status: needs-review\ncriteria_outcome: blocked\nacceptance_status: pending\nenvironment_blockers: ["ENV-001"]\n---\n', encoding="utf-8")
+        result = self.run_cli("native", "close", task.name, first["attempt_id"], "--outcome", "needs-review")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.run_cli("resume", task.name, "--resolve-review", "Synthetic decision A1").returncode, 2)
+        self.assertEqual(self.run_cli("resume", task.name, "--retry-environment", "Synthetic capability check C1").returncode, 2)
+        self.assertIsNone(self.route(task)["environment_retry"]["retry_evidence"])
+        result = self.run_cli("resume", task.name, "--resolve-review", "Synthetic decision A1",
+                              "--retry-environment", "Synthetic capability check C1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        reopened = json.loads(self.run_cli("native", "open", task.name, "verify").stdout)
+        Path(reopened["artifact"]).write_text(header + 'status: verified\ncriteria_outcome: pass\nacceptance_status: accepted\nacceptance_evidence: "Synthetic decision A1"\nenvironment_blockers: []\n---\n', encoding="utf-8")
+        self.assertEqual(self.run_cli("native", "close", task.name, reopened["attempt_id"], "--outcome", "succeeded").returncode, 0)
+        self.assertEqual(self.route(task)["status"], "completed")
+
+    def test_adapter_environment_retry_never_repeats_without_evidence(self) -> None:
+        for phase in ("test", "verify"):
+            with self.subTest(phase=phase):
+                mode = f"{phase}-environment-blocked"
+                result = self.run_cli("autopilot", "fix local label", "--kind", "small", "--execute", "--full", mode=mode)
+                self.assertEqual(result.returncode, 3, result.stderr)
+                task = self.latest_task()
+                route = self.route(task)
+                self.assertEqual(route["status"], "blocked")
+                self.assertEqual(route["current_phase"], phase)
+                self.assertEqual(route["environment_retry"]["blockers"], [f"ENV-{phase.upper()}"])
+                calls = route["telemetry"]["calls"]
+                self.assertEqual(self.run_cli("resume", task.name, "--execute", "--full", mode=mode).returncode, 2)
+                self.assertEqual(self.route(task)["telemetry"]["calls"], calls)
+                self.assertEqual(self.route(task).get("fix_attempts", 0), 0)
+                result = self.run_cli("resume", task.name, "--retry-environment", "Capability probe A1",
+                                      "--execute", "--full", mode=mode)
+                self.assertEqual(result.returncode, 3, result.stderr)
+                self.assertEqual(self.route(task)["telemetry"]["calls"], calls + 1)
+                self.assertEqual(self.run_cli("resume", task.name, "--retry-environment", "Capability probe A1",
+                                             "--execute", "--full").returncode, 2)
+                result = self.run_cli("resume", task.name, "--retry-environment", "Fresh capability probe A2",
+                                      "--execute", "--full")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                route = self.route(task)
+                self.assertEqual(route["status"], "completed")
+                self.assertNotIn("environment_retry", route)
+                self.assertEqual(route["phase_states"][phase]["attempts"], 3)
+
     def test_native_cannot_complete_unverified_route(self) -> None:
         result = self.run_cli("autopilot", "verify this change", "--native", "--phase", "verify")
         self.assertEqual(result.returncode, 0, result.stderr)
