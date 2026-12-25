@@ -27,6 +27,7 @@ from .native import close_phase, interrupt_phase, open_phase
 from .repair import start_native_repair
 from .project import agents_draft, current_git_branch, project_profile, readiness_report
 from .prompts import prompt_for
+from .provenance import declared_decision, prompt_provenance, runtime_identity
 from .providers import select_model, validate_profiles
 from .routing import migrate_route, route_payload
 from .routing_decisions import resolve_routing
@@ -85,6 +86,7 @@ def create_task(args: argparse.Namespace) -> tuple[Path, Path, dict[str, Any], s
         args.quality_control,
     )
     route["git_branch"] = current_git_branch(workspace)
+    route["runtime_identity"] = runtime_identity()
     route["routing_decision"] = routing
     route["events"][0]["reason"] = routing["reason"]
     if args.native:
@@ -99,7 +101,7 @@ def create_task(args: argparse.Namespace) -> tuple[Path, Path, dict[str, Any], s
         route["events"].append({
             "event": "review-lane-selected",
             "at": utc_now(),
-            "reason": "human requested focused maintainability review",
+            "reason": "CLI requested focused maintainability review",
         })
     write_text(task_dir / "brief.md", render_template(library_path("templates/brief.md"), {"task_id": task_id, "request": args.request, "mode": mode}))
     profile = project_profile(workspace)
@@ -114,7 +116,11 @@ def create_task(args: argparse.Namespace) -> tuple[Path, Path, dict[str, Any], s
             "reason": "; ".join(profile["agents"]["findings"]),
         })
     save_route(task_dir / "route.json", route)
-    write_text(task_dir / f"prompt-{route['current_phase']}.md", prompt_for(task_dir, workspace, route["current_phase"], model))
+    initial_prompt = task_dir / f"prompt-{route['current_phase']}.md"
+    observations: list[dict[str, Any]] = []
+    write_text(initial_prompt, prompt_for(task_dir, workspace, route["current_phase"], model, observations=observations))
+    route["prepared_prompt_provenance"] = prompt_provenance(initial_prompt, task_dir, observations)
+    save_route(task_dir / "route.json", route)
     return task_dir, workspace, route, model
 
 
@@ -186,6 +192,10 @@ def is_retrospective(route: dict[str, Any]) -> bool:
 
 def cmd_resume(args: argparse.Namespace) -> int:
     try:
+        if (args.decision_actor is not None or args.decision_reference is not None) and not (args.approve or args.resolve_review):
+            raise ValueError("decision metadata requires --approve or --resolve-review")
+        review_provenance = declared_decision("--resolve-review", args.decision_actor, args.decision_reference) if args.resolve_review else None
+        approval_provenance = declared_decision("--approve", args.decision_actor, args.decision_reference) if args.approve else None
         task_dir = resolve_task(args.task, args.sessions_root, args.workspace or Path.cwd())
         check_session_writable(task_dir)
         with TaskLock(task_dir, stale_seconds=args.stale_lock_seconds):
@@ -201,7 +211,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
             if args.repair:
                 if not args.resolve_review:
                     raise ValueError("--repair requires --resolve-review with the explicit repair scope and decision reference")
-                if not start_native_repair(task_dir, route, args.resolve_review):
+                if not start_native_repair(task_dir, route, args.resolve_review, decision_provenance=review_provenance):
                     save_route(task_dir / "route.json", route)
                     print(route["blocked_reason"], file=sys.stderr)
                     return 2
@@ -233,12 +243,12 @@ def cmd_resume(args: argparse.Namespace) -> int:
                         route["completed_phases"] = [done for done in route.get("completed_phases", []) if done != phase]
                         route.setdefault("events", []).append({
                             "event": "phase-reopened", "phase": phase, "from": "succeeded", "to": "pending",
-                            "at": utc_now(), "reason": "explicit human review resolution",
+                            "at": utc_now(), "reason": "CLI-declared review resolution",
                         })
                 route["status"] = "prepared"
                 route.setdefault("events", []).append({
-                    "event": "human-review-resolved", "phase": phase, "at": utc_now(),
-                    "reason": args.resolve_review,
+                    "event": "review-resolution-recorded", "legacy_event": "human-review-resolved", "phase": phase, "at": utc_now(),
+                    "reason": args.resolve_review, "decision_provenance": review_provenance,
                 })
                 save_route(task_dir / "route.json", route)
             elif args.resolve_review:
@@ -252,13 +262,13 @@ def cmd_resume(args: argparse.Namespace) -> int:
             model = args.model or route["model"]
             if args.parallel_checks and not route["routing"].get("parallel_checks"):
                 route["routing"]["parallel_checks"] = True
-                route["events"].append({"event": "parallel-lanes-added", "at": utc_now(), "reason": "human requested parallel checks on resume"})
+                route["events"].append({"event": "parallel-lanes-added", "at": utc_now(), "reason": "CLI requested parallel checks on resume"})
                 save_route(task_dir / "route.json", route)
             if args.maintainability_review and not route.setdefault("routing", {}).get("maintainability_review"):
                 route["routing"]["maintainability_review"] = True
                 route.setdefault("events", []).append({
                     "event": "review-lane-added", "at": utc_now(),
-                    "reason": "human requested maintainability review on resume",
+                    "reason": "CLI requested maintainability review on resume",
                 })
                 save_route(task_dir / "route.json", route)
             approval = route["phase_states"].get("approval")
@@ -266,8 +276,8 @@ def cmd_resume(args: argparse.Namespace) -> int:
                 if not args.approve:
                     print("Task is waiting for approval. Use --approve with approved scope and constraints.", file=sys.stderr)
                     return 2
-                write_text(task_dir / "approval.md", f"---\nschema_version: \"0.2\"\ntask_id: \"{task_dir.name}\"\nphase: \"approval\"\nstatus: \"ready\"\n---\n\n# Human approval\n\n- Decision: {args.approve}\n- Recorded at: {utc_now()}\n")
-                transition(task_dir / "route.json", route, "approval", "succeeded", artifact="approval.md", decision=args.approve)
+                write_text(task_dir / "approval.md", f"---\nschema_version: \"0.2\"\ntask_id: \"{task_dir.name}\"\nphase: \"approval\"\nstatus: \"ready\"\n---\n\n# Declared approval\n\n- Decision: {args.approve}\n- Recorded at: {utc_now()}\n- Source: CLI-declared; claimed actor: {approval_provenance['claimed_actor']}\n- Reference (unverified): {approval_provenance['reference'] or 'not supplied'}\n- The runner does not authenticate the decision author or reference.\n")
+                transition(task_dir / "route.json", route, "approval", "succeeded", artifact="approval.md", decision=args.approve, decision_provenance=approval_provenance)
             if not args.execute:
                 print(f"Task is ready to resume: {task_dir}")
                 return 0
@@ -288,6 +298,13 @@ def cmd_resume(args: argparse.Namespace) -> int:
 
 
 def cmd_bootstrap(args: argparse.Namespace) -> int:
+    try:
+        if (args.decision_actor is not None or args.decision_reference is not None) and not (args.approve and (args.adopt or args.write)):
+            raise ValueError("decision metadata requires --approve with --adopt or --write")
+        approval_provenance = declared_decision("--approve", args.decision_actor, args.decision_reference) if args.approve else None
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     if args.check and (args.adopt or args.write):
         print("Use --check by itself; it does not prepare or adopt a draft.", file=sys.stderr)
         return 2
@@ -322,7 +339,8 @@ def cmd_bootstrap(args: argparse.Namespace) -> int:
                 for phase in ("approval", "implement", "verify"):
                     route["phase_states"][phase]["status"] = "succeeded"
                 route.update({"status": "completed", "current_phase": "verify", "completed_at": utc_now()})
-                route["events"].append({"event": "bootstrap-adopted", "at": utc_now(), "reason": args.approve, "artifact": str(target)})
+                route["phase_states"]["approval"].update(decision=args.approve, decision_provenance=approval_provenance)
+                route["events"].append({"event": "bootstrap-adopted", "at": utc_now(), "reason": args.approve, "artifact": str(target), "decision_provenance": approval_provenance, "runtime_identity": runtime_identity()})
                 save_route(task_dir / "route.json", route)
                 print(f"Adopted reviewed project instructions: {target}")
                 return 0
@@ -363,18 +381,18 @@ def cmd_bootstrap(args: argparse.Namespace) -> int:
     write_json(task_dir / "route.json", {
         "schema_version": ROUTE_SCHEMA_VERSION, "task_id": task_id, "request": "Initialize project readiness",
         "mode": "change",
-        "workspace": str(workspace), "git_branch": current_git_branch(workspace),
+        "workspace": str(workspace), "git_branch": current_git_branch(workspace), "runtime_identity": runtime_identity(),
         "classification": "standard", "model": "deterministic",
         "status": "completed" if args.write or ready else "needs-approval", "current_phase": "verify" if args.write or ready else "approval",
         "phases": ["audit", "approval", "implement", "verify"],
         "phase_states": {
             "audit": {"status": "succeeded", "attempts": 1, "lanes": {"primary": {"status": "succeeded"}}},
-            "approval": {"status": "needs-approval" if not args.write and not ready else "succeeded", "attempts": 0, "lanes": {"primary": {"status": "pending"}}},
+            "approval": {"status": "needs-approval" if not args.write and not ready else "succeeded", "attempts": 0, "lanes": {"primary": {"status": "pending"}}, **({"decision": args.approve, "decision_provenance": approval_provenance} if args.write else {})},
             "implement": {"status": "pending" if not args.write and not ready else "succeeded", "attempts": 0, "lanes": {"primary": {"status": "pending"}}},
             "verify": {"status": "pending" if not args.write and not ready else "succeeded", "attempts": 0, "lanes": {"primary": {"status": "pending"}}},
         },
         "routing": {"design": False, "approval": True, "maintainability_review": False, "quality_control": False}, "limits": {}, "human_gates": ["approval"],
-        "events": [{"event": "project-readiness-assessed", "at": utc_now(), "reason": profile["agents"]["status"]}],
+        "events": [{"event": "project-readiness-assessed", "at": utc_now(), "reason": profile["agents"]["status"]}] + ([{"event": "bootstrap-write-approved", "at": utc_now(), "reason": args.approve, "decision_provenance": approval_provenance}] if args.write else []),
         "telemetry": summarize([]), "created_at": utc_now(),
     })
     if args.write:
@@ -501,7 +519,7 @@ def build_parser() -> argparse.ArgumentParser:
     resume.add_argument("--workspace", type=Path)
     resume.add_argument("--model")
     resume.add_argument("--approve")
-    resume.add_argument("--resolve-review", help="record the review resolution and rerun the stopped phase")
+    resume.add_argument("--resolve-review", help="record a declared review resolution and rerun the stopped phase")
     resume.add_argument("--repair", action="store_true", help="start a bounded in-session native repair with --resolve-review")
     resume.add_argument("--retry-environment", help="record new evidence of a changed environment condition for one retry")
     resume.add_argument("--execute", action="store_true")
@@ -509,6 +527,8 @@ def build_parser() -> argparse.ArgumentParser:
     resume.add_argument("--parallel-checks", action="store_true")
     resume.add_argument("--maintainability-review", action="store_true")
     resume.add_argument("--stale-lock-seconds", type=int, default=1800, help="minimum age to recover a legacy lock whose local owner has exited")
+    resume.add_argument("--decision-actor", choices=["human", "agent", "unknown"], help="declared decision actor, not authenticated")
+    resume.add_argument("--decision-reference", help="optional external decision reference, not verified by runner")
     resume.set_defaults(func=cmd_resume)
 
     bootstrap = sub.add_parser("bootstrap", aliases=["init"], help="assess project readiness and prepare a reviewable AGENTS.md draft")
@@ -517,6 +537,8 @@ def build_parser() -> argparse.ArgumentParser:
     bootstrap.add_argument("--check", action="store_true", help="print readiness without creating a session or draft")
     bootstrap.add_argument("--write", action="store_true", help="create a missing AGENTS.md directly; requires --approve")
     bootstrap.add_argument("--approve", help="human review decision required with --write or --adopt")
+    bootstrap.add_argument("--decision-actor", choices=["human", "agent", "unknown"], help="declared decision actor, not authenticated")
+    bootstrap.add_argument("--decision-reference", help="optional external decision reference, not verified by runner")
     bootstrap.set_defaults(func=cmd_bootstrap)
 
     status = sub.add_parser("status", help="list generated task routes")

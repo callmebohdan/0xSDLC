@@ -11,6 +11,7 @@ from .config import PHASE_ARTIFACTS
 from .environment_retry import record_environment_blockers
 from .prompts import prompt_for
 from .repair import actionable_failure, advance_native_repair, require_native_repair_scope
+from .provenance import prompt_provenance
 from .routing import apply_route_directives
 from .runner import finish_attempt, reserve_artifact, save_route, start_attempt, transition
 from .storage import recover_interrupted, utc_now, write_text
@@ -36,7 +37,10 @@ def open_phase(task_dir: Path, route: dict[str, Any], phase: str) -> tuple[str, 
     attempt["prompt"] = prompt
     state["lanes"]["primary"] = {"status": "running", "artifact": artifact}
     save_route(task_dir / "route.json", route)
-    write_text(task_dir / prompt, prompt_for(task_dir, workspace, phase, route["model"], output_artifact=artifact))
+    observations: list[dict[str, Any]] = []
+    write_text(task_dir / prompt, prompt_for(task_dir, workspace, phase, route["model"], output_artifact=artifact, observations=observations))
+    attempt["prompt_provenance"] = prompt_provenance(task_dir / prompt, task_dir, observations)
+    save_route(task_dir / "route.json", route)
     return attempt["attempt_id"], artifact, prompt
 
 

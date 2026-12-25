@@ -72,7 +72,7 @@ def actionable_failure(metadata: dict[str, str]) -> bool:
     )
 
 
-def start_native_repair(task_dir: Path, route: dict[str, Any], resolution: str) -> bool:
+def start_native_repair(task_dir: Path, route: dict[str, Any], resolution: str, *, decision_provenance: dict[str, Any] | None = None) -> bool:
     """Start an explicitly scoped repair after a recorded product finding, not an environment gap."""
     require_native_repair_scope(route)
     if route.get("environment_retry"):
@@ -102,6 +102,8 @@ def start_native_repair(task_dir: Path, route: dict[str, Any], resolution: str) 
         "source_artifact": artifact, "source_attempt_id": state["attempt_id"], "source_phase": phase,
         "resolution": scope, "decision_source": "cli-declared", "identity_verified": False, "findings": findings,
     }
+    if decision_provenance is not None:
+        context["decision_provenance"] = decision_provenance
     if not reserve_repair(route, phase, findings, context=context):
         return False
     states = route["phase_states"]

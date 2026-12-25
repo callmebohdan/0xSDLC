@@ -16,6 +16,7 @@ from .environment_retry import consume_environment_retry, record_environment_blo
 from .prompts import prompt_for, sibling_artifact
 from .providers import adapter_command, load_profile
 from .repair import reserve_repair
+from .provenance import prompt_provenance
 from .routing import apply_route_directives
 from .schemas import validate_route
 from .storage import utc_now, write_json, write_text
@@ -59,7 +60,9 @@ def execute_adapter(
     lane, evidence = event["lane"], event["evidence"]
     profile, template = load_profile(model), adapter_command(model)
     prompt_file = task_dir / evidence["prompt"]
-    write_text(prompt_file, prompt_for(task_dir, workspace, phase, model, lane, evidence["artifact"], evidence_inputs))
+    observations: list[dict[str, Any]] = []
+    write_text(prompt_file, prompt_for(task_dir, workspace, phase, model, lane, evidence["artifact"], evidence_inputs, observations))
+    event["prompt_provenance"] = prompt_provenance(prompt_file, task_dir, observations)
     replacements = {
         "prompt_file": str(prompt_file), "workspace": str(workspace), "output_dir": str(task_dir),
         "task_id": task_dir.name, "output_artifact": evidence["artifact"],

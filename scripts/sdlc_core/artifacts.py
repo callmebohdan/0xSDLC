@@ -92,3 +92,8 @@ def record_verification(route: dict, metadata: dict[str, str], artifact: str) ->
         "acceptance_status": metadata.get("acceptance_status"),
         "acceptance_evidence": metadata.get("acceptance_evidence") or None,
     }
+    if metadata.get("acceptance_status") in {"accepted", "rejected"}:
+        route["verification"]["acceptance_provenance"] = {
+            "source": "artifact-declared", "claimed_actor": "human",
+            "identity_verified": False, "reference_verified": False,
+        }

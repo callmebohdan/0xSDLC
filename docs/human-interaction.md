@@ -22,7 +22,7 @@ L3 changes how often the user steers execution, not who owns consequential decis
 - A route reaches `needs-review`; the human must resolve it explicitly before the stopped phase is rerun. This is distinct from `needs-approval`, which gates a planned high-impact change.
 - Residual security, privacy, reliability, performance, or data-loss risk needs acceptance.
 
-At a gate, show proposed scope, reason, risks, changes, validation plan, rollback, and estimated extra calls. Approval is explicit and durable. Resume records it in `approval.md` and `route.json`; silence is not approval.
+At a gate, show proposed scope, reason, risks, changes, validation plan, rollback, and estimated extra calls. Approval is explicit and durable. Resume records the CLI-declared decision in `approval.md` and `route.json`; silence is not approval. The runner cannot authenticate the author or an external reference. Use the authorized host interaction surface for actual human approval; `--decision-actor` and `--decision-reference` record claims only.
 
 The maintainability lane is opt-in with `--maintainability-review` and adds two model calls. It does not add a human gate unless its synthesized findings require a fix or unresolved design decision.
 
