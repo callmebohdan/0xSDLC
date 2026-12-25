@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import os
 import datetime as dt
 import hashlib
 import json
 import re
 import sys
+import unicodedata
 import uuid
 from pathlib import Path
 from typing import Any
@@ -38,12 +40,58 @@ from .storage import TaskLock, check_session_writable, read_json, recover_interr
 from .telemetry import summarize, sync_metrics
 
 
+# Keep one safe path component. The bounded slug fits common 255-byte
+# filesystem component limits even if every character uses four UTF-8 bytes.
+SLUG_LIMIT = 42
+REQUEST_TOKEN = re.compile(r"""(?:"[^"]*"|'[^']*'|\S+)""")
+URL_TOKEN = re.compile(r"^(?:[a-zA-Z][a-zA-Z0-9+.-]*://|www\.)", re.IGNORECASE)
+FLAG_TOKEN = re.compile(r"^--?[a-zA-Z][a-zA-Z0-9_-]*(?:=.*)?$")
+FILE_TOKEN = re.compile(r"^(?:[^\s]*\.[a-zA-Z][a-zA-Z0-9]{0,9}|\.[a-zA-Z][a-zA-Z0-9_-]*)$")
+
+
+def _request_words(value: str) -> str:
+    """Remove recognizable URL, command flag and file/path tokens, not prose."""
+    words = []
+    for token in REQUEST_TOKEN.findall(value):
+        stripped = token.strip("\"'()[]{}<>,;:!?.")
+        # Leading dots and slashes are meaningful for paths; inspect the raw
+        # token as well as a punctuation-trimmed version.
+        raw = token.strip("\"'()[]{}<>,;:!?")
+        if URL_TOKEN.match(stripped) or FLAG_TOKEN.fullmatch(stripped):
+            continue
+        if "/" in raw or "\\" in raw or FILE_TOKEN.fullmatch(raw.rstrip(".")):
+            continue
+        words.append(token)
+    return " ".join(words)
+
+
+def _normalize_slug(value: str) -> str:
+    value = unicodedata.normalize("NFC", unicodedata.normalize("NFC", value).casefold())
+    chars: list[str] = []
+    for char in value:
+        kind = unicodedata.category(char)[0]
+        if kind in {"L", "N"} or (kind == "M" and chars and chars[-1] != "-"):
+            chars.append(char)
+        elif chars and chars[-1] != "-":
+            chars.append("-")
+    slug = "".join(chars).strip("-")
+    if len(slug) > SLUG_LIMIT:
+        prefix = slug[:SLUG_LIMIT]
+        # If the next character is a separator, the prefix already ends at a
+        # full word. Otherwise prefer the last complete word, if one exists.
+        if slug[SLUG_LIMIT] != "-" and "-" in prefix:
+            prefix = prefix.rsplit("-", 1)[0]
+        slug = prefix.rstrip("-")
+    return slug
+
+
 def slugify(value: str) -> str:
-    return re.sub(r"[^a-zA-Z0-9]+", "-", value.lower()).strip("-")[:42] or "task"
+    return _normalize_slug(_request_words(value)) or "task"
 
 
-def now_id(request: str) -> str:
-    return f"{dt.datetime.now().strftime('%Y-%m-%d')}_{slugify(request)}_{uuid.uuid4().hex[:8]}"
+def now_id(request: str, title: str | None = None) -> str:
+    slug = _normalize_slug(title) if title is not None else ""
+    return f"{dt.datetime.now().strftime('%Y-%m-%d')}_{slug or slugify(request)}_{uuid.uuid4().hex[:8]}"
 
 
 def render_template(path: Path, values: dict[str, str]) -> str:
@@ -75,7 +123,7 @@ def create_task(args: argparse.Namespace) -> tuple[Path, Path, dict[str, Any], s
         parent_id = args.parent_task
     tasks = sessions_root(args.sessions_root, workspace)
     check_session_writable(tasks)
-    task_id = now_id(args.request)
+    task_id = now_id(args.request, args.title)
     task_dir = tasks / task_id
     task_dir.mkdir()
     if args.native:
@@ -322,6 +370,9 @@ def cmd_resume(args: argparse.Namespace) -> int:
 
 
 def cmd_bootstrap(args: argparse.Namespace) -> int:
+    if args.title is not None and (args.check or args.adopt):
+        print("--title applies only when creating a bootstrap session.", file=sys.stderr)
+        return 2
     try:
         if (args.decision_actor is not None or args.decision_reference is not None) and not (args.approve and (args.adopt or args.write)):
             raise ValueError("decision metadata requires --approve with --adopt or --write")
@@ -386,7 +437,8 @@ def cmd_bootstrap(args: argparse.Namespace) -> int:
     if args.write and target.exists():
         print(f"Refusing to replace existing {target} with --write; review the draft and adopt it instead.", file=sys.stderr)
         return 2
-    task_id = now_id(f"init-{workspace.name}")
+    default_title = f"init-{workspace.name}"
+    task_id = now_id(default_title, args.title if args.title and _normalize_slug(args.title) else default_title)
     root = sessions_root(args.sessions_root, workspace)
     try:
         check_session_writable(root)
@@ -521,6 +573,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     autopilot = sub.add_parser("autopilot", help="prepare or execute a routed SDLC task")
     autopilot.add_argument("request")
+    autopilot.add_argument("--title", help="short readable session title; request is preserved unchanged")
     autopilot.add_argument("--workspace", type=Path, default=Path.cwd())
     autopilot.add_argument("--model", default="auto")
     autopilot.add_argument("--kind", choices=sorted(BASE_PHASES))
@@ -570,6 +623,7 @@ def build_parser() -> argparse.ArgumentParser:
     resume.set_defaults(func=cmd_resume)
 
     bootstrap = sub.add_parser("bootstrap", aliases=["init"], help="assess project readiness and prepare a reviewable AGENTS.md draft")
+    bootstrap.add_argument("--title", help="short readable title for a new bootstrap session")
     bootstrap.add_argument("--workspace", type=Path, default=Path.cwd())
     bootstrap.add_argument("--adopt", metavar="TASK_ID", help="adopt the exact reviewed draft from an existing bootstrap task")
     bootstrap.add_argument("--check", action="store_true", help="print readiness without creating a session or draft")
@@ -610,5 +664,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Windows redirected streams otherwise default to a legacy code page;
+    # emit UTF-8 for pipes/files unless the caller explicitly chooses one.
+    if sys.platform == "win32" and not os.environ.get("PYTHONIOENCODING"):
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure") and not stream.isatty():
+                stream.reconfigure(encoding="utf-8")
     parsed = build_parser().parse_args(argv)
     return parsed.func(parsed)
