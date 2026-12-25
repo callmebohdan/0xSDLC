@@ -181,7 +181,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         task = self.latest_task()
         opened = json.loads(self.run_cli("native", "open", task.name, "verify").stdout)
-        report = f'---\nschema_version: "0.3"\ntask_id: "{task.name}"\nphase: verify\n'
+        report = f'---\nschema_version: "0.4"\ntask_id: "{task.name}"\nphase: verify\nevidence_source: manual\nevidence_reason: Synthetic fixture observation\n'
         pending = report + 'status: needs-review\ncriteria_outcome: pass\nacceptance_status: pending\n---\n\nManual acceptance is pending.\n'
         artifact = Path(opened["artifact"])
         artifact.write_text(pending, encoding="utf-8")
@@ -203,9 +203,9 @@ class EndToEndTests(unittest.TestCase):
         result = self.run_cli("autopilot", "verify synthetic fixture", "--native", "--phase", "verify")
         self.assertEqual(result.returncode, 0, result.stderr)
         task = self.latest_task()
-        header = f'---\nschema_version: "0.3"\ntask_id: "{task.name}"\nphase: verify\n'
-        blocked = header + 'status: blocked\ncriteria_outcome: blocked\nacceptance_status: not-required\nenvironment_blockers: ["ENV-001"]\n---\n'
-        passed = header + 'status: verified\ncriteria_outcome: pass\nacceptance_status: not-required\nenvironment_blockers: []\n---\n'
+        header = f'---\nschema_version: "0.4"\ntask_id: "{task.name}"\nphase: verify\nevidence_source: manual\nevidence_reason: Synthetic fixture observation\n'
+        blocked = header + 'status: blocked\ncriteria_outcome: blocked\nacceptance_status: not-required\nacceptance_reason: Objective fixture\nenvironment_blockers: ["ENV-001"]\n---\n'
+        passed = header + 'status: verified\ncriteria_outcome: pass\nacceptance_status: not-required\nacceptance_reason: Objective fixture\nenvironment_blockers: []\n---\n'
         first = json.loads(self.run_cli("native", "open", task.name, "verify").stdout)
         first_path = Path(first["artifact"])
         first_path.write_text(blocked, encoding="utf-8")
@@ -256,9 +256,9 @@ class EndToEndTests(unittest.TestCase):
         result = self.run_cli("autopilot", "verify synthetic fixture", "--native", "--phase", "verify")
         self.assertEqual(result.returncode, 0, result.stderr)
         task = self.latest_task()
-        header = f'---\nschema_version: "0.3"\ntask_id: "{task.name}"\nphase: verify\n'
+        header = f'---\nschema_version: "0.4"\ntask_id: "{task.name}"\nphase: verify\nevidence_source: manual\nevidence_reason: Synthetic fixture observation\n'
         first = json.loads(self.run_cli("native", "open", task.name, "verify").stdout)
-        Path(first["artifact"]).write_text(header + 'status: blocked\ncriteria_outcome: blocked\nacceptance_status: not-required\nenvironment_blockers: ["ENV-001"]\n---\n', encoding="utf-8")
+        Path(first["artifact"]).write_text(header + 'status: blocked\ncriteria_outcome: blocked\nacceptance_status: not-required\nacceptance_reason: Objective fixture\nenvironment_blockers: ["ENV-001"]\n---\n', encoding="utf-8")
         result = self.run_cli("native", "close", task.name, first["attempt_id"], "--outcome", "blocked")
         self.assertEqual(result.returncode, 0, result.stderr)
         result = self.run_cli("resume", task.name, "--retry-environment", "Dependency probe A1")
@@ -273,7 +273,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         third = json.loads(self.run_cli("native", "open", task.name, "verify").stdout)
         path = Path(third["artifact"])
-        metadata = header + 'status: verified\ncriteria_outcome: pass\nacceptance_status: not-required\n'
+        metadata = header + 'status: verified\ncriteria_outcome: pass\nacceptance_status: not-required\nacceptance_reason: Objective fixture\n'
         path.write_text(metadata + '---\n', encoding="utf-8")
         result = self.run_cli("native", "close", task.name, third["attempt_id"], "--outcome", "succeeded")
         self.assertEqual(result.returncode, 2)
@@ -288,7 +288,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         task = self.latest_task()
         first = json.loads(self.run_cli("native", "open", task.name, "verify").stdout)
-        header = f'---\nschema_version: "0.3"\ntask_id: "{task.name}"\nphase: verify\n'
+        header = f'---\nschema_version: "0.4"\ntask_id: "{task.name}"\nphase: verify\nevidence_source: manual\nevidence_reason: Synthetic fixture observation\n'
         Path(first["artifact"]).write_text(header + 'status: needs-review\ncriteria_outcome: blocked\nacceptance_status: pending\nenvironment_blockers: ["ENV-001"]\n---\n', encoding="utf-8")
         result = self.run_cli("native", "close", task.name, first["attempt_id"], "--outcome", "needs-review")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -340,7 +340,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         opened = json.loads(result.stdout)
         artifact = Path(opened["artifact"])
-        report = f'---\nschema_version: "0.2"\ntask_id: "{task.name}"\nphase: verify\nstatus: '
+        report = f'---\nschema_version: "0.4"\ntask_id: "{task.name}"\nphase: verify\ncriteria_outcome: pass\nacceptance_status: not-required\nacceptance_reason: Objective fixture\nevidence_source: manual\nevidence_reason: Synthetic independent observation\nstatus: '
         close = ("native", "close", task.name, opened["attempt_id"], "--outcome", "succeeded")
         artifact.write_text(report + "ready\n---\n\nNo proof.\n", encoding="utf-8")
         result = self.run_cli(*close)

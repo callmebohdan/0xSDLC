@@ -13,7 +13,7 @@ from .followup import active_followup, close_followup
 from .prompts import prompt_for, sibling_artifact
 from .repair import actionable_failure, advance_native_repair, require_native_repair_scope
 from .provenance import prompt_provenance
-from .routing import apply_route_directives
+from .routing import apply_route_directives, migrated_from_legacy_route
 from .runner import finish_attempt, reserve_artifact, save_route, start_attempt, transition
 from .storage import recover_interrupted, utc_now, write_text
 
@@ -60,6 +60,8 @@ def close_phase(task_dir: Path, route: dict[str, Any], attempt_id: str, outcome:
     artifact = state["attempt_history"][-1]["artifacts"][0]
     metadata = validate_artifact(task_dir / artifact, task_dir.name, phase)
     if phase in {"test", "verify"}:
+        if metadata.get("schema_version") != "0.4" and not migrated_from_legacy_route(route):
+            raise ValueError(f"native {phase} reports for sessions created with route schema 0.6 require artifact schema 0.4; update the open report and close it again")
         state["attempt_history"][-1]["check_summary"] = summarize_checks(task_dir, route, phase, attempt_id, metadata)
     record_environment_blockers(route, metadata, artifact)
     if phase == "verify":

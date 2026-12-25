@@ -46,7 +46,11 @@ class NativeRepairTests(unittest.TestCase):
     def finish(self, phase: str, fields: str = "status: ready", outcome: str = "succeeded",
                opened: dict | None = None) -> tuple[dict, str]:
         opened = opened or self.open(phase)
-        schema = "0.3" if phase == "verify" else "0.2"
+        schema = "0.4" if phase in {"test", "verify"} else "0.2"
+        if schema == "0.4":
+            fields += "\nevidence_source: manual\nevidence_reason: Synthetic fixture observation"
+            if phase == "verify" and "acceptance_status: not-required" in fields:
+                fields += "\nacceptance_reason: Objective fixture"
         report = f'---\nschema_version: "{schema}"\ntask_id: "{self.task.name}"\nphase: {phase}\n{fields}\n---\n'
         Path(opened["artifact"]).write_text(report, encoding="utf-8")
         self.cli("native", "close", self.task.name, opened["attempt_id"], "--outcome", outcome)

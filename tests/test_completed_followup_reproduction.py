@@ -50,7 +50,11 @@ class CompletedFollowupReproduction(unittest.TestCase):
             phases["verify"] = phases.pop("verify")
         for phase, fields in phases.items():
             opened = json.loads(self.success("native", "open", task.name, phase))
-            schema = "0.3" if phase == "verify" else "0.2"
+            schema = "0.4" if phase in {"test", "verify"} else "0.2"
+            if schema == "0.4":
+                fields += "\nevidence_source: manual\nevidence_reason: Synthetic fixture observation"
+                if phase == "verify":
+                    fields += "\nacceptance_reason: Objective fixture"
             Path(opened["artifact"]).write_text(
                 f'---\nschema_version: "{schema}"\ntask_id: "{task.name}"\nphase: {phase}\n{fields}\n---\n',
                 encoding="utf-8",
@@ -94,7 +98,11 @@ class CompletedFollowupReproduction(unittest.TestCase):
                 "verify": "status: verified\ncriteria_outcome: pass\nacceptance_status: not-required\nenvironment_blockers: []",
             }.get(phase, "status: ready")
         opened = opened or json.loads(self.success("native", "open", task.name, phase))
-        schema = version or ("0.3" if phase == "verify" else "0.2")
+        schema = version or ("0.4" if phase in {"test", "verify"} else "0.2")
+        if schema == "0.4" and version is None:
+            fields += "\nevidence_source: manual\nevidence_reason: Synthetic fixture observation"
+            if phase == "verify" and "acceptance_status: not-required" in fields:
+                fields += "\nacceptance_reason: Objective fixture"
         report = Path(opened["artifact"])
         report.write_text(f'---\nschema_version: "{schema}"\ntask_id: "{task.name}"\nphase: {phase}\n{fields}\n---\n',
                           encoding="utf-8")

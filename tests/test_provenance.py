@@ -70,7 +70,7 @@ class ProvenanceTests(unittest.TestCase):
         self.assertEqual(second["text_sha256"], hashlib.sha256(b"Synthetic installed contract B\n").hexdigest())
         self.assertNotEqual(first["text_sha256"], second["text_sha256"])
         self.assertIn("runner-fallback", {item["source"] for item in prompt["contracts"]})
-        report = f'---\nschema_version: "0.3"\ntask_id: "{task.name}"\nphase: verify\nstatus: verified\ncriteria_outcome: pass\nacceptance_status: accepted\nacceptance_evidence: "Synthetic decision A1"\n---\n'
+        report = f'---\nschema_version: "0.4"\ntask_id: "{task.name}"\nphase: verify\nstatus: verified\ncriteria_outcome: pass\nacceptance_status: accepted\nacceptance_evidence: "Synthetic decision A1"\nevidence_source: manual\nevidence_reason: Synthetic independent observation\n---\n'
         Path(opened["artifact"]).write_text(report, encoding="utf-8")
         self.cli("native", "close", task.name, opened["attempt_id"], "--outcome", "succeeded")
         route = self.read_route(task)

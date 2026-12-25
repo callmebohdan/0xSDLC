@@ -175,6 +175,17 @@ def migrate_route(route: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     return route, changes
 
 
+def migrated_from_legacy_route(route: dict[str, Any]) -> bool:
+    """Recognize persisted migration evidence, not the current schema projection."""
+    legacy_reasons = tuple(f"route schema migrated from {version} to 0.6"
+                           for version in ("0.2", "0.3", "0.4", "0.5"))
+    return any(
+        isinstance(event, dict) and event.get("event") == "route-migrated"
+        and event.get("reason") in legacy_reasons
+        for event in route.get("events", [])
+    )
+
+
 def apply_route_directives(route: dict[str, Any], metadata: dict[str, str], source_phase: str) -> list[str]:
     """Apply only safe additive route changes requested by validated phase evidence."""
     requested = list_value(metadata.get("route_add"))
