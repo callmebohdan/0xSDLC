@@ -26,8 +26,10 @@ assumptions: []
 
 ## Commands run
 
-| Command | Working directory | Exit code | Result | Duration/limit |
-| --- | --- | ---: | --- | --- |
+| Command | Working directory | Exit code | Result | Duration/limit | Evidence reference |
+| --- | --- | ---: | --- | --- | --- |
+
+For captured native checks, cite `checks/<check-id>.json`. Distinguish recorded observations from manual/external reports; use unknown for unavailable measurements.
 
 ## Acceptance criteria results
 

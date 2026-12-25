@@ -44,6 +44,7 @@ REQUIRED = [
     "scripts/sdlc_core/storage.py",
     "scripts/sdlc_core/providers.py",
     "scripts/sdlc_core/telemetry.py",
+    "scripts/sdlc_core/checks.py",
     "scripts/sdlc_core/project.py",
     "support/agents/0xSDLC-bootstrap/bootstrap.md",
     "support/integrations/README.md",

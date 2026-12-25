@@ -15,6 +15,7 @@ Pass the same override to `autopilot`, `resume`, `status`, `bootstrap`, or `nati
   prompt-<first-phase>.md
   <phase reports>.md
   calls/<call-id>.json
+  checks/<check-id>.json
   attempts/<attempt-id>/<call-id>/<adapter prompt, logs, sidecar>
   attempts/<attempt-id>/<native phase prompt>
   metrics.jsonl
@@ -39,6 +40,25 @@ python scripts/0xSDLC.py native close "<task-directory>" <attempt-id> --outcome 
 Open each phase before working on it. Read the returned prompt and write the phase report to the returned artifact path before closing it. `close` validates the artifact and supports `succeeded`, `failed`, `blocked`, and `needs-review`. A verification phase succeeds only with `status: verified`. Use `autopilot --native --phase <phase>` for a standalone, authorized phase. `resume --approve` and `resume --resolve-review` record explicit human decisions. Native test or review findings that need repair stop at `needs-review` for human resolution.
 
 Close on the same host and clock epoch. If the phase was abandoned or its clock is unavailable, run `native interrupt "<task-directory>" <attempt-id>` before retrying. The interruption records recovery time separately and leaves the actual finish and elapsed time unknown. Native attempts store unavailable adapter and provider metrics as `null`.
+
+## Captured native command evidence
+
+Run ordinary local build/test/verification commands through the active native attempt:
+
+```text
+python scripts/0xSDLC.py native check "<task-directory>" <attempt-id> -- python -m unittest discover -s tests
+python scripts/0xSDLC.py native check --cwd subdir --timeout 120 "<task-directory>" <attempt-id> -- python -m unittest
+```
+
+Place recorder options (including `--sessions-root` and repeatable `--redact-arg INDEX`) before the task and attempt. The command receives its arguments directly; the recorder adds no shell. Use the existing shell explicitly if a project command requires shell features. The working directory defaults to the routed workspace and may be set to a directory within it.
+
+Each invocation creates a distinct, atomic `checks/<check-id>.json` record with task, phase, attempt ID, argv, cwd, observed result, monotonic wall duration, UTC timestamps, and fingerprints before and after the check. It returns the command's exit status for normal completion (signal exits use the shell convention). Recorder timeout, launch failure, and interruption return 124, 127, and 130 respectively, but do not manufacture a child exit code. A failed launch has no command duration. An interrupted record with unknown actual finish remains unknown after recovery; recovered orphan outcomes carry retrospective provenance. A check does not close the phase or decide an acceptance criterion.
+
+The fingerprint records Git HEAD and a bounded SHA-256 digest of observed tracked and nonignored untracked working-tree contents, excluding the active task directory. It detects dirty-content changes even at the same commit. The scan reads up to 20,000 paths and 256 MiB of file content; missing Git, unreadable/unsupported entries (including submodules), or an exceeded limit result in a null digest with a reason. The digest is not a complete build-input hash: ignored dependencies, environment, external state, and changes that occur and revert during an invocation are not attested. Compare pre/post digests and relevant evidence before reusing a check; a missing or changed digest is not proof of freshness.
+
+Cite the journal path in the phase report and include any relevant redacted terminal error excerpt. stdout/stderr remain live terminal output, not journal fields; environment variables are not captured. Use only authorized, nonsensitive checks. Never put credentials in command arguments; for private arguments, use `--redact-arg` with a zero-based argv index (executable is index 0), repeating as needed for sensitive flags' values or URLs. Redaction affects the journal only, not the executed argv or terminal output. The recorder cannot reliably detect arbitrary credentials. Keep generated evidence local and Git-ignored.
+
+Only commands executed by this native recorder are captured. Adapter-internal, interactive, or otherwise unwrapped commands remain separately sourced evidence; report their available results and limitations rather than inventing capture. This command is not a permission or isolation boundary: the current phase's authority and existing project rules still apply.
 
 ## Verification and acceptance
 
