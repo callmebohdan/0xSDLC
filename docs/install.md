@@ -32,6 +32,33 @@ python scripts\install.py --agents-dir C:\path\to\.agents\0xsdlc
 
 Set `0XSDLC_AGENTS_HOME` to make the orchestrator use another published copy. The repository's root-level contract folders remain the source fallback.
 
+## Windows hourly auto-update
+
+Automatic updates are optional. They use Windows Task Scheduler under your signed-in, limited user account; no administrator privileges, stored password or persistent daemon are required. Run from a checkout of this repository:
+
+```powershell
+python scripts/0xsdlc-autoupdate.py install
+python scripts/0xsdlc-autoupdate.py status
+python scripts/0xsdlc-autoupdate.py run
+python scripts/0xsdlc-autoupdate.py uninstall
+```
+
+`install` attempts an update now, copies the updater into `%USERPROFILE%\.0xsdlc-updater\updater.py`, and registers **0xSDLC auto-update** for every hour while you are signed in. If the initial attempt fails or defers, inspect status; scheduled checks can retry. `run` requests one check using the same safeguards. `uninstall` removes only the scheduled task, leaving the runtime, clone, logs and sessions intact. Re-run `install` from the latest checkout to replace the scheduled updater script itself. Once installed, the same commands can run against the copied updater script rather than your checkout.
+
+The updater fetches only `https://github.com/callmebohdan/0xSDLC.git` main into its own clone. It does not use a configurable upstream or manipulate your working checkout. A dirty clone, unexpected Git configuration, divergent recorded commit or a custom destination override stops automatic publishing. The built-in user-level runtime and provider skill locations are used; custom installations should continue using the manual rollout command. Before publishing a change, it runs all unit tests, harness validation and a staged temporary-home install, then compares the installed managed paths with the staged candidate. A failed validation cannot install. Network operations and tests are bounded; a live staged publication is not forcibly timed out, to avoid leaving a partial replacement. Last verified revision and managed-file fingerprint are recorded only after successful readback. `status` reports the last verified installed revision, whether managed files still match it, scheduled check details and recent log. A successful scheduled exit may mean a deferred/no-change check, not a new install.
+
+The installer serializes cooperating manual and scheduled installers that share a destination using OS-held locks. It stages files and rolls back ordinary filesystem failures; incomplete staging/rollback data is preserved and blocks future publication until inspected. Each stage records its destination name; if execution is interrupted, inspect the destination and `backup` in each stage before recovery. Do not delete staging folders blindly. The scheduled task disallows hard termination and does not force a live publication timeout; a hung installer may require manual diagnosis, and a power failure can still interrupt publication. Project and legacy sessions, unrelated sibling skills and files outside managed paths are never intentionally replaced. First enrollment adopts an already matching installation or installs into empty managed paths. Existing unverified or locally modified managed paths are not overwritten: inspect them and deliberately run the manual upgrade first if appropriate, then retry enrollment. Later unexpected managed-file drift also defers; the installer checks the expected managed snapshot while holding destination locks before publishing. Enable automatic updates only if you trust this repository's main branch to install code under your user account.
+
+### Idle checks and coverage
+
+Before validating/publishing a new revision, the updater checks for active 0xSDLC/installer Python processes, destination locks, and project session indicators. It scans the legacy runtime sessions and known project roots under Documents (github, Development, Codex) and the system drive's workspace directory. Supply additional roots or explicit session directories when enabling updates:
+
+```powershell
+python scripts/0xsdlc-autoupdate.py install --project-root "D:\Projects" --session-root "D:\DevSessions"
+```
+
+A running route or held task lock defers an update; recent nonterminal activity defers for 30 minutes. Old paused/prepared routes do not block indefinitely. A stale running route must be recovered/interrupted through the normal native workflow before automatic updates can proceed. Scanning is bounded and fails closed on a detected scan limit; use manual installation if the default or configured scan is too large. The updater cannot discover every custom session root or prove that a coding host is idle between phase commands. Older installers and clients that do not share these locks can race with an update. These are best-effort idle checks, not a global workflow lock. Prefer updating while no work is in progress, and use manual installation if your work cannot tolerate a runtime change.
+
 ## Dry-run first
 
 Initialize a repository and inspect its build, test, CI, and `AGENTS.md` readiness before the first task:
