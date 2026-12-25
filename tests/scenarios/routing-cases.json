@@ -19,5 +19,11 @@
   {"request": "Відтвори макет із docs/audit.md.", "classification": "standard", "mode": "change"},
   {"request": "Проаналізуй код без змін.", "classification": "standard", "mode": "assessment"},
   {"request": "Чому експорт не працює?", "classification": "standard", "mode": "diagnose"},
-  {"request": "Виправ помилку експорту.", "classification": "small", "mode": "change"}
+  {"request": "Виправ помилку експорту.", "classification": "small", "mode": "change"},
+  {"request": "Update the layout. Do not deploy, add dependencies or change the database.", "classification": "standard", "mode": "change"},
+  {"request": "Update the layout. Do not refresh the static export, deploy, or commit.", "classification": "standard", "mode": "change"},
+  {"request": "Онови екран. Не змінюй базу даних, автентифікацію або розгортання.", "classification": "standard", "mode": "change"},
+  {"request": "Do not deploy, migrate the database.", "classification": "high-risk", "mode": "change"},
+  {"request": "Do not deploy, add dependencies or change styles, but migrate the database.", "classification": "high-risk", "mode": "change"},
+  {"request": "Fix the label without changing styles, and migrate the database.", "classification": "high-risk", "mode": "change"}
 ]

@@ -18,11 +18,32 @@ def intent_text(request: str, *, mask_paths: bool = True) -> str:
         " ", request, flags=re.I,
     ) if mask_paths else request
     text = text.casefold()
-    clauses = re.split(r"[.;\n,]|\b(?:but|however|але|проте)\b", text)
+    # A hard boundary always ends negation. A comma extends negation only
+    # when the remaining list has an explicit final disjunctive join.
+    clauses = re.split(r"[.;!?\r\n]|\b(?:but|however|але|проте)\b", text)
+    join = re.compile(r"\b(?:or|nor|або|чи)\b")
+    ambiguous = re.compile(r"\b(?:and|then|instead|also|else|otherwise|please|і|й|та|потім|тоді|також|натомість|інакше|будь ласка)\b")
     active = []
     for clause in clauses:
-        excluded = re.search(r"\b(?:do\s+not|don't|never|without|не|без)\s+(?!(?:only|skip|omit|forget|avoid|лише|тільки)\b)", clause)
-        active.append(clause[:excluded.start()] if excluded else clause)
+        parts = clause.rstrip(" ,\t").split(",")
+        for index, part in enumerate(parts):
+            excluded = re.search(r"\b(?:do\s+not|don't|never|without|не|без)\s+(?!(?:only|skip|omit|forget|avoid|лише|тільки)\b)", part)
+            active.append(part[:excluded.start()] if excluded else part)
+            if not excluded or index == len(parts) - 1:
+                continue
+            tail = parts[index + 1:]
+            # Do not extend across an unjoined trailing comma, mixed
+            # conjunctions or an earlier disjunction that could have ended
+            # the list already. Leave those later hints active (fail closed).
+            first = part[excluded.end():]
+            final_joins = list(join.finditer(tail[-1]))
+            if (
+                first.strip() and all(item.strip() for item in tail)
+                and final_joins and tail[-1][final_joins[-1].end():].strip()
+                and not any(join.search(item) for item in [first, *tail[:-1]])
+                and not any(ambiguous.search(item) for item in [first, *tail])
+            ):
+                break
     return " ".join(active)
 
 

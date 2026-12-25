@@ -28,6 +28,35 @@ class RoutingDecisionTests(unittest.TestCase):
                 self.assertEqual(classify(case["request"]), case["classification"])
                 self.assertEqual(infer_mode(case["request"]), case["mode"])
 
+    def test_negated_list_stops_at_hard_boundaries_and_ambiguous_joins(self) -> None:
+        cases = (
+            ("Update the layout. Do not deploy, add dependencies, nor change the database.", "standard"),
+            ("Онови екран. Не змінюй базу даних, автентифікацію чи розгортання.", "standard"),
+            ("Do not deploy, add docs or change styles; migrate the database.", "high-risk"),
+            ("Do not deploy, add docs or change styles\nMigrate the database.", "high-risk"),
+            ("Do not deploy, add docs or change styles! Migrate the database.", "high-risk"),
+            ("Do not deploy, add docs or change styles? Migrate the database.", "high-risk"),
+            ("Do not deploy, add docs or change styles, however migrate the database.", "high-risk"),
+            ("Do not deploy, add docs or change styles, migrate the database.", "high-risk"),
+            ("Do not deploy or change styles, migrate the database or commit.", "high-risk"),
+            ("Do not deploy, add docs or change styles and migrate the database.", "high-risk"),
+            ("Do not deploy, then migrate the database or commit.", "high-risk"),
+            ("Do not deploy, migrate the database or.", "high-risk"),
+            ("Do not deploy, migrate the database or commit or.", "high-risk"),
+            ("Do not deploy, please migrate the database or commit.", "high-risk"),
+            ("Do not deploy, migrate the database or else the build fails.", "high-risk"),
+            ("Не змінюй базу даних, автентифікацію чи розгортання, але зміни базу даних.", "high-risk"),
+            ("Не змінюй базу даних, автентифікацію чи розгортання, проте зміни базу даних.", "high-risk"),
+        )
+        for request, expected in cases:
+            with self.subTest(request=request):
+                self.assertEqual(classify(request), expected)
+        # An explicit decision remains primary even if the fallback sees a
+        # negated list.
+        selected = resolve_routing(cases[0][0], decision=proposal(risk_signals=["production"]))
+        self.assertEqual(selected["classification"], "high-risk")
+        self.assertEqual(selected["source"], "decision-file")
+
     def test_design_hints_respect_exclusions_and_non_english_terms(self) -> None:
         self.assertFalse(needs_design("Update colors without architecture changes", "standard"))
         self.assertTrue(needs_design("Зміни архітектуру сервісу", "standard"))
