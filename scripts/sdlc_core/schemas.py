@@ -40,6 +40,23 @@ def validate_route(route: dict[str, Any]) -> None:
         if phase not in route["phase_states"]:
             raise ValueError(f"phase has no state: {phase}")
 
+    for phase in ("test", "verify"):
+        for attempt in route["phase_states"].get(phase, {}).get("attempt_history", []):
+            if "check_summary" in attempt:
+                summary = attempt["check_summary"]
+                fields = ("recorded", "succeeded", "failed", "not_completed", "stale", "unknown")
+                if not isinstance(summary, dict) or any(type(summary.get(key)) is not int or summary[key] < 0 for key in fields):
+                    raise ValueError("invalid native check summary counts")
+                if summary["recorded"] != sum(summary[key] for key in ("succeeded", "failed", "not_completed")) or summary["stale"] + summary["unknown"] > summary["recorded"]:
+                    raise ValueError("inconsistent native check summary counts")
+                fingerprint = summary.get("fingerprint")
+                if not isinstance(fingerprint, dict) or not {"algorithm", "commit", "digest", "reason"}.issubset(fingerprint):
+                    raise ValueError("native check summary requires close-time fingerprint")
+                citations = ("cited", "reused", "citation_unknown")
+                if any(key in summary for key in citations):
+                    if any(type(summary.get(key)) is not int or summary[key] < 0 for key in citations) or max(summary["reused"], summary["citation_unknown"]) > summary["cited"]:
+                        raise ValueError("invalid native check citation counts")
+
     if "environment_retry" in route:
         gate = route["environment_retry"]
         if not isinstance(gate, dict) or not {

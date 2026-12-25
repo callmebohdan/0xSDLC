@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -85,7 +86,7 @@ class CompletedFollowupReproduction(unittest.TestCase):
     def route(self, task: Path) -> dict:
         return json.loads((task / "route.json").read_text(encoding="utf-8"))
 
-    def finish(self, task: Path, phase: str, fields: str | None = None, opened: dict | None = None) -> Path:
+    def finish(self, task: Path, phase: str, fields: str | None = None, opened: dict | None = None, version: str | None = None) -> Path:
         if fields is None:
             fields = {
                 "test": "status: ready\ntest_outcome: pass\nenvironment_blockers: []",
@@ -93,7 +94,7 @@ class CompletedFollowupReproduction(unittest.TestCase):
                 "verify": "status: verified\ncriteria_outcome: pass\nacceptance_status: not-required\nenvironment_blockers: []",
             }.get(phase, "status: ready")
         opened = opened or json.loads(self.success("native", "open", task.name, phase))
-        schema = "0.3" if phase == "verify" else "0.2"
+        schema = version or ("0.3" if phase == "verify" else "0.2")
         report = Path(opened["artifact"])
         report.write_text(f'---\nschema_version: "{schema}"\ntask_id: "{task.name}"\nphase: {phase}\n{fields}\n---\n',
                           encoding="utf-8")
@@ -104,6 +105,41 @@ class CompletedFollowupReproduction(unittest.TestCase):
         self.success("resume", task.name, "--follow-up", kind, "--finding", finding,
                      "--reason", "Synthetic same-scope follow-up", "--decision-reference", "Synthetic A1",
                      "--decision-actor", "human")
+
+    @unittest.skipUnless(shutil.which("git"), "Git required")
+    def test_verify_followups_reuse_fresh_test_check_without_rewriting_history(self) -> None:
+        (self.workspace / ".gitignore").write_text(".agents/\n", encoding="utf-8")
+        for args in (("init",), ("add", ".gitignore"),
+                     ("-c", "user.name=Synthetic", "-c", "user.email=synthetic@example.invalid",
+                      "-c", "commit.gpgSign=false", "commit", "--no-verify", "-m", "fixture")):
+            result = subprocess.run(["git", *args], cwd=self.workspace, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.success("autopilot", "change synthetic fixture", "--native", "--kind", "small")
+        task = next((self.workspace / ".agents" / "0xSDLC" / "sessions").iterdir())
+        for phase in ("audit", "plan", "implement"):
+            self.finish(task, phase)
+        opened = json.loads(self.success("native", "open", task.name, "test"))
+        self.success("native", "check", task.name, opened["attempt_id"], "--", sys.executable, "-c", "pass")
+        journal = next((task / "checks").glob("*.json"))
+        cid = journal.stem
+        journal_before = journal.read_bytes()
+        self.finish(task, "test", f"status: ready\ntest_outcome: pass\nevidence_source: checks\ncheck_ids: [{cid}]", opened, "0.4")
+        self.finish(task, "review")
+        fields = f"status: verified\ncriteria_outcome: pass\nacceptance_status: not-required\nacceptance_reason: Objective fixture\nevidence_source: checks\ncheck_ids: [{cid}]"
+        self.finish(task, "verify", fields, version="0.4")
+        before = self.route(task)
+        for n in range(2):
+            self.reopen(task, "verify", f"E-00{n+1}")
+            opened = json.loads(self.success("native", "open", task.name, "verify"))
+            self.success("native", "interrupt", task.name, opened["attempt_id"])
+            self.assertIn("verify: checks not closed (interrupted)", self.success("status"))
+            self.finish(task, "verify", fields, version="0.4")
+            self.assertIn("verify: no recorded checks; 1 cited (1 reused, 0 freshness unknown)", self.success("status"))
+        after = self.route(task)
+        previous = before["phase_states"]["verify"]["attempt_history"]
+        self.assertEqual(after["phase_states"]["verify"]["attempt_history"][:len(previous)], previous)
+        self.assertEqual(after["phase_states"]["test"]["attempt_history"], before["phase_states"]["test"]["attempt_history"])
+        self.assertEqual(journal.read_bytes(), journal_before)
 
     def test_repair_followup_retests_reviews_qc_and_verifies_same_task(self) -> None:
         task = self.completed_fixture("--quality-control")

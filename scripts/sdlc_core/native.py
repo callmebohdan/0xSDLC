@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .artifacts import record_verification, validate_artifact
-from .checks import recover_checks
+from .checks import recover_checks, summarize_checks
 from .config import PHASE_ARTIFACTS
 from .environment_retry import record_environment_blockers
 from .followup import active_followup, close_followup
@@ -59,6 +59,8 @@ def close_phase(task_dir: Path, route: dict[str, Any], attempt_id: str, outcome:
     recover_checks(task_dir, attempt_id)
     artifact = state["attempt_history"][-1]["artifacts"][0]
     metadata = validate_artifact(task_dir / artifact, task_dir.name, phase)
+    if phase in {"test", "verify"}:
+        state["attempt_history"][-1]["check_summary"] = summarize_checks(task_dir, route, phase, attempt_id, metadata)
     record_environment_blockers(route, metadata, artifact)
     if phase == "verify":
         if active_followup(route) and metadata["status"] == "verified" and (

@@ -21,6 +21,19 @@ class VerificationTests(unittest.TestCase):
             )
             return validate_artifact(path, "synthetic", "verify")
 
+    def test_schema_0_4_declared_evidence_and_acceptance_reason(self) -> None:
+        base = "status: verified\ncriteria_outcome: pass\nacceptance_status: not-required"
+        for fields in ("", "\nevidence_source: manual", "\nevidence_source: manual\nevidence_reason: Synthetic browser review",
+                       "\nevidence_source: absent\nevidence_reason: No evidence\nacceptance_reason: Objective fixture"):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                self.validate(base + fields, "0.4")
+        metadata = self.validate(base + "\nevidence_source: manual\nevidence_reason: Synthetic browser review\nacceptance_reason: Objective fixture", "0.4")
+        route = {}
+        record_verification(route, metadata, "verification.md")
+        self.assertEqual(route["verification"]["acceptance_reason"], "Objective fixture")
+        self.assertEqual(self.validate("status: needs-review\ncriteria_outcome: needs-review\nacceptance_status: pending\nevidence_source: absent\nevidence_reason: Review unavailable", "0.4")["status"], "needs-review")
+        self.assertEqual(self.validate(base, "0.3")["status"], "verified")
+
     def test_verified_requires_passing_criteria_and_satisfied_acceptance(self) -> None:
         for criteria in ("pass", "fail", "blocked", "needs-review"):
             for acceptance in ("not-required", "pending", "accepted", "rejected"):

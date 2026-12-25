@@ -21,7 +21,9 @@ Produce an honest test report for the implemented slice against the specificatio
 7. Record skipped tests, unavailable services, flaky observations, timeouts, and environmental limitations. Preserve the exact command, working directory, exit code, and concise error output or stderr artifact path before trying a workaround; classify the failure as `environment` when caused by platform, dependency, network, service, or permission limits.
 8. For C++ and other systems code, run configured compiler diagnostics and relevant sanitizer/static-analysis targets when the changed risk warrants them; record configuration and platform limitations.
 9. Recommend `ready`, `needs-review`, or `blocked` based on evidence.
-10. In schema 0.2 test reports, set `test_outcome` to `pass`, `fail`, or `needs-review`. Use `fail` only for a reproduced product/test failure and include stable `blocking_findings` IDs for each actionable blocker. Use `needs-review` when the outcome is ambiguous, environmental, or cannot be safely assigned to a product finding; do not label unavailable validation as pass.
+10. In schema 0.4 test reports, set `test_outcome` to `pass`, `fail`, or `needs-review`. Use `fail` only for a reproduced product/test failure and include stable `blocking_findings` IDs for each actionable blocker. Use `needs-review` when the outcome is ambiguous, environmental, or cannot be safely assigned to a product finding; do not label unavailable validation as pass.
+
+11. Set `check_ids` to unique native check IDs relied on (without paths), and `evidence_source` to `checks`, or declare `external`, `manual`, or `absent` with a specific `evidence_reason`. External/manual may also cite checks. A pass cannot cite failed, unfinished or stale checks; unknown fingerprint freshness requires independent external/manual evidence. Absent evidence cannot support a pass. Mention superseded failures in the report body, not as relied-on citations.
 
 ## Test selection rules
 

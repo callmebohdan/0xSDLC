@@ -44,6 +44,95 @@ class NativeCheckTests(unittest.TestCase):
     def records(self) -> list[dict]:
         return [json.loads(path.read_text(encoding="utf-8")) for path in (self.task / "checks").glob("*.json")]
 
+    def close_report(self, fields: str, version: str = "0.4") -> subprocess.CompletedProcess[str]:
+        (self.task / "test-report.md").write_text(
+            f'---\nschema_version: "{version}"\ntask_id: "{self.task.name}"\nphase: test\n{fields}\n---\n',
+            encoding="utf-8")
+        return self.run_cli("native", "close", self.task.name, self.attempt, "--outcome", "succeeded")
+
+    def summary(self) -> dict:
+        route = json.loads((self.task / "route.json").read_text(encoding="utf-8"))
+        return route["phase_states"]["test"]["attempt_history"][-1]["check_summary"]
+
+    def git_fixture(self) -> None:
+        if not shutil.which("git"):
+            self.skipTest("Git required")
+        (self.workspace / "code.txt").write_text("original", encoding="utf-8")
+        (self.workspace / ".gitignore").write_text(".agents/\n", encoding="utf-8")
+        for args in (("init",), ("add", "code.txt", ".gitignore"),
+                     ("-c", "user.name=Synthetic", "-c", "user.email=synthetic@example.invalid",
+                      "-c", "commit.gpgSign=false", "commit", "--no-verify", "-m", "fixture")):
+            result = subprocess.run(["git", *args], cwd=self.workspace, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_failed_then_passed_citation_and_timeout(self) -> None:
+        self.git_fixture()
+        self.assertEqual(self.run_check(sys.executable, "-c", "raise SystemExit(7)").returncode, 7)
+        self.assertEqual(self.run_check(sys.executable, "-c", "import time; time.sleep(10)", options=("--timeout", "0.1")).returncode, 124)
+        self.assertEqual(self.run_check(sys.executable, "-c", "pass").returncode, 0)
+        records = {item["outcome"]: item for item in self.records()}
+        for outcome in ("failed", "timed-out"):
+            cid = records[outcome]["check_id"]
+            result = self.close_report(f"status: ready\ntest_outcome: pass\nevidence_source: checks\ncheck_ids: [{cid}]")
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("failed, unfinished, or stale", result.stderr)
+        cid = records["succeeded"]["check_id"]
+        result = self.close_report(f"status: ready\ntest_outcome: pass\nevidence_source: checks\ncheck_ids: [{cid}]")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        counts = self.summary()
+        self.assertEqual([counts[k] for k in ("recorded", "succeeded", "failed", "not_completed", "stale", "unknown")], [3, 1, 1, 1, 0, 0])
+        status = self.run_cli("status").stdout
+        self.assertIn("1 failed, 1 not completed", status)
+        self.assertIn("1 cited", status)
+
+    def test_stale_after_edit_and_unknown_or_foreign_citation(self) -> None:
+        self.git_fixture()
+        self.assertEqual(self.run_check(sys.executable, "-c", "pass").returncode, 0)
+        journal = self.records()[0]
+        cid = journal["check_id"]
+        (self.workspace / "code.txt").write_text("edited", encoding="utf-8")
+        for candidate in ("a" * 32, cid):
+            result = self.close_report(f"status: ready\ntest_outcome: pass\nevidence_source: checks\ncheck_ids: [{candidate}]")
+            self.assertEqual(result.returncode, 2, result.stderr)
+        foreign_id = "b" * 32
+        foreign = dict(journal, check_id=foreign_id, task_id="another-task", attempt_id="c" * 32)
+        (self.task / "checks" / f"{foreign_id}.json").write_text(json.dumps(foreign), encoding="utf-8")
+        result = self.close_report(f"status: ready\ntest_outcome: pass\nevidence_source: checks\ncheck_ids: [{foreign_id}]")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(self.run_check(sys.executable, "-c", "pass").returncode, 0)
+        fresh = next(item for item in self.records() if item["check_id"] not in {cid, foreign_id})
+        result = self.close_report(f"status: ready\ntest_outcome: pass\nevidence_source: checks\ncheck_ids: [{fresh['check_id']}]")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.summary()["stale"], 1)
+        self.assertEqual(self.summary()["recorded"], 2)
+
+    def test_unknown_fingerprint_needs_independent_evidence(self) -> None:
+        self.assertEqual(self.run_check(sys.executable, "-c", "pass").returncode, 0)
+        cid = self.records()[0]["check_id"]
+        base = f"status: ready\ntest_outcome: pass\ncheck_ids: [{cid}]"
+        result = self.close_report(base + "\nevidence_source: checks")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("unknown fingerprint", result.stderr)
+        result = self.close_report(base + "\nevidence_source: manual")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        result = self.close_report(base + "\nevidence_source: manual\nevidence_reason: Independent synthetic observation")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.summary()["unknown"], 1)
+        self.assertEqual(self.summary()["citation_unknown"], 1)
+
+    def test_interrupted_check_counts_at_close(self) -> None:
+        self.assertEqual(self.run_check(sys.executable, "-c", "pass").returncode, 0)
+        record = self.records()[0]
+        record.update(outcome="running", exit_code=None, finished_at=None, fingerprint_end=None)
+        path = self.task / "checks" / f"{record['check_id']}.json"
+        path.write_text(json.dumps(record), encoding="utf-8")
+        result = self.close_report(f"status: ready\ntest_outcome: pass\nevidence_source: checks\ncheck_ids: [{record['check_id']}]")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        result = self.close_report("status: ready\ntest_outcome: pass\nevidence_source: external\nevidence_reason: Synthetic external report")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.summary()["not_completed"], 1)
+        self.assertEqual(json.loads(path.read_text())["outcome"], "interrupted")
+
     def test_actual_success_failure_and_repeated_attempts(self) -> None:
         subdir = self.workspace / "subdir"
         subdir.mkdir()

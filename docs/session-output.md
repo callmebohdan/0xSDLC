@@ -60,9 +60,15 @@ Cite the journal path in the phase report and include any relevant redacted term
 
 Only commands executed by this native recorder are captured. Adapter-internal, interactive, or otherwise unwrapped commands remain separately sourced evidence; report their available results and limitations rather than inventing capture. This command is not a permission or isolation boundary: the current phase's authority and existing project rules still apply.
 
+## Close-time evidence coverage
+
+Native test and verify close store an optional `check_summary` on the specific phase attempt: recorded, succeeded, failed, not_completed (including timeout and interrupted), stale, unknown, and the observed close-time fingerprint. Result counts partition recorded checks; freshness counts are independent. A matching comparable end fingerprint is fresh; a different digest is stale, and missing or incomparable fingerprints are unknown. `status` displays current attempt counts as of close, including no recorded checks; interrupted or unfinished attempts and legacy summaries are unknown, not reconstructed. Earlier attempts and journals remain unchanged.
+
+Set `check_ids` to unique native check IDs relied on (without paths), and `evidence_source` to `checks`, or declare `external`, `manual`, or `absent` with a specific `evidence_reason`. External/manual may also cite checks. A pass cannot cite failed, unfinished or stale checks; unknown fingerprint freshness requires independent external/manual evidence. Absent evidence cannot support a pass. Mention superseded failures in the report body, not as relied-on citations. Test reports may cite same-task test journals and verification may additionally cite verify journals, including prior attempts if still suitable. Citation and reuse counts are separate from this attempt's recorded checks. Adapter reports use declared external/manual evidence, not native IDs. This records evidence availability, not independent correctness or verified human identity.
+
 ## Verification and acceptance
 
-New verification artifacts use schema `0.3`. `criteria_outcome` records whether all required criteria passed. `acceptance_status` records `not-required`, `pending`, `accepted` or `rejected` independently. Accepted and rejected decisions cite an explicit human response in `acceptance_evidence`. A verified outcome requires passing criteria and any required acceptance. Ordinary objective tasks can use `not-required`.
+New test and verification artifacts use schema `0.4`. `criteria_outcome` records whether all required criteria passed. `acceptance_status` records `not-required`, `pending`, `accepted` or `rejected` independently. Accepted and rejected decisions cite an explicit human response in `acceptance_evidence`. A verified outcome requires passing criteria and any required acceptance. Ordinary objective tasks can use `not-required` with a stated `acceptance_reason`; visual/reference work starts pending until explicit user response.
 
 `route.json.verification` retains these decisions and the exact report path. `status` displays both outcomes. Legacy reports remain readable with unknown values where fields were absent. This is metadata enforcement, with visual comparison and decision evidence still supplied by the agent and human.
 

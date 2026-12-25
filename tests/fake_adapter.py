@@ -35,7 +35,8 @@ def main() -> int:
         status = "needs-review"
     metadata = ["---", 'schema_version: "0.2"', f'task_id: "{task_id}"', f'phase: "{phase}"', f'status: "{status}"']
     if phase == "verify":
-        metadata[1] = 'schema_version: "0.3"'
+        metadata[1] = 'schema_version: "0.4"'
+        metadata.extend(['evidence_source: "manual"', 'evidence_reason: "Synthetic adapter fixture evaluation"'])
         criteria, acceptance = "pass", "not-required"
         if mode in {"reference-ui-mismatch", "reference-ui-false-success"}:
             criteria, acceptance = "fail", "pending"
@@ -45,11 +46,13 @@ def main() -> int:
             acceptance = "accepted"
         if mode == "verify-environment-blocked":
             criteria = "blocked"
-            metadata[-1] = 'status: "blocked"'
+            metadata[4] = 'status: "blocked"'
         if mode in {"reference-ui-mismatch", "acceptance-pending"}:
-            metadata[-1] = 'status: "needs-review"'
+            metadata[4] = 'status: "needs-review"'
         metadata.extend([f'criteria_outcome: "{criteria}"', f'acceptance_status: "{acceptance}"'])
         metadata.append('environment_blockers: ["ENV-VERIFY"]' if mode == "verify-environment-blocked" else "environment_blockers: []")
+        if acceptance == "not-required":
+            metadata.append('acceptance_reason: "Objective synthetic fixture"')
         if acceptance == "accepted":
             metadata.append('acceptance_evidence: "Synthetic evaluator response A1 accepts this fixture revision"')
         if criteria == "fail":
@@ -59,9 +62,11 @@ def main() -> int:
         decision = "fix" if mode in {"fix-loop", "repair-crash"} and first_review else "needs-review" if mode == "review-needs-review" and first_review else "approve"
         metadata.extend([f'decision: "{decision}"', 'blocking_findings: ["F-001"]' if decision == "fix" else "blocking_findings: []"])
     if phase == "test":
+        metadata[1] = 'schema_version: "0.4"'
+        metadata.extend(['evidence_source: "external"', 'evidence_reason: "Synthetic adapter fixture tests"'])
         failed = mode == "test-failure" and args.output_artifact == "test-report.md"
         if mode == "test-environment-blocked":
-            metadata[-1] = 'status: "blocked"'
+            metadata[4] = 'status: "blocked"'
             metadata.extend(['test_outcome: "needs-review"', 'environment_blockers: ["ENV-TEST"]'])
         else:
             metadata.append(f'test_outcome: "{"fail" if failed else "pass"}"')

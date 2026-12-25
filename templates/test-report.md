@@ -1,9 +1,12 @@
 ---
-schema_version: "0.2"
+schema_version: "0.4"
 task_id: "{{task_id}}"
 phase: "test"
-status: "ready"
-test_outcome: "pass"
+status: "needs-review"
+test_outcome: "needs-review"
+check_ids: []
+evidence_source: "absent"
+evidence_reason: ""
 environment_blockers: []
 agent: "tester"
 inputs: ["spec.md", "implementation.md", "audit.md"]
@@ -30,7 +33,7 @@ assumptions: []
 | Command | Working directory | Exit code | Result | Duration/limit | Evidence reference |
 | --- | --- | ---: | --- | --- | --- |
 
-For captured native checks, cite `checks/<check-id>.json`. Distinguish recorded observations from manual/external reports; use unknown for unavailable measurements.
+Set `check_ids` to unique native check IDs relied on (without paths), and `evidence_source` to `checks`, or declare `external`, `manual`, or `absent` with a specific `evidence_reason`. External/manual may also cite checks. A pass cannot cite failed, unfinished or stale checks; unknown fingerprint freshness requires independent external/manual evidence. Absent evidence cannot support a pass. Mention superseded failures in the report body, not as relied-on citations.
 
 ## Acceptance criteria results
 
