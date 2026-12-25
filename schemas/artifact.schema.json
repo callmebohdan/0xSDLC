@@ -15,11 +15,15 @@
     "decision": {"enum": ["approve", "fix", "needs-review"]},
     "test_outcome": {"enum": ["pass", "fail", "needs-review"]},
     "blocking_findings": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "environment_blockers": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"}, "uniqueItems": true},
     "route_add": {"type": "array", "items": {"enum": ["design", "approval"]}, "uniqueItems": true},
     "route_reason": {"type": "string"},
     "risk_level": {"enum": ["low", "medium", "high"]}
   },
   "allOf": [
+    {"if": {"required": ["environment_blockers"], "properties": {"environment_blockers": {"minItems": 1}}},
+      "then": {"properties": {"phase": {"enum": ["test", "verify"]}, "status": {"enum": ["blocked", "needs-review"]},
+        "test_outcome": {"const": "needs-review"}, "criteria_outcome": {"not": {"const": "pass"}}}}},
     {"if": {"properties": {"phase": {"const": "verify"}}}, "then": {"properties": {"status": {"enum": ["verified", "needs-review", "blocked"]}}}},
     {"if": {"properties": {"status": {"const": "verified"}}}, "then": {"properties": {"phase": {"const": "verify"}}}},
     {"if": {"properties": {"phase": {"const": "review"}}}, "then": {"required": ["decision"]}},

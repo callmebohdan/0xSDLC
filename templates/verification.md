@@ -4,6 +4,7 @@ task_id: "{{task_id}}"
 phase: "verify"
 status: "needs-review"
 criteria_outcome: "needs-review"
+environment_blockers: []
 acceptance_status: "not-required"
 acceptance_evidence: ""
 agent: "verifier"
@@ -59,7 +60,7 @@ Passing checks do not establish human acceptance. Use `pending` until a required
 
 ## Unresolved failures, gaps, and risks
 
--
+- Environment-blocker IDs, affected criteria, specific error/evidence, missing capability, and change required before retry (use `environment_blockers: []` if none):
 
 ## Decision
 

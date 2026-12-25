@@ -53,6 +53,19 @@ class VerificationTests(unittest.TestCase):
                 metadata = self.validate(f"status: {status}\ncriteria_outcome: {criteria}\nacceptance_status: pending")
                 self.assertEqual(metadata["criteria_outcome"], criteria)
 
+    def test_environment_blocker_metadata_requires_nonpassing_status_and_stable_ids(self) -> None:
+        for fields in (
+            'status: verified\ncriteria_outcome: pass\nacceptance_status: not-required\nenvironment_blockers: ["ENV-001"]',
+            'status: needs-review\ncriteria_outcome: pass\nacceptance_status: pending\nenvironment_blockers: ["ENV-001"]',
+            'status: blocked\ncriteria_outcome: blocked\nacceptance_status: not-required\nenvironment_blockers: ["ENV-001", "ENV-001"]',
+            'status: blocked\ncriteria_outcome: blocked\nacceptance_status: not-required\nenvironment_blockers: ENV-001',
+            'status: blocked\ncriteria_outcome: blocked\nacceptance_status: not-required\nenvironment_blockers: ["invalid id"]',
+        ):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                self.validate(fields)
+        fields = 'status: blocked\ncriteria_outcome: blocked\nacceptance_status: not-required\nenvironment_blockers: ["ENV-001"]'
+        self.assertEqual(self.validate(fields)["environment_blockers"], '["ENV-001"]')
+
     def test_legacy_reports_do_not_imply_user_acceptance(self) -> None:
         for version in ("0.1", "0.2"):
             with self.subTest(version=version):

@@ -56,6 +56,18 @@
         }
       }
     },
+    "environment_retry": {
+      "type": "object",
+      "required": ["phase", "attempt_id", "artifact", "blockers", "retry_evidence", "retry_attempt_id"],
+      "properties": {
+        "phase": {"enum": ["test", "verify"]},
+        "attempt_id": {"$ref": "#/$defs/id"},
+        "artifact": {"type": "string", "minLength": 1},
+        "blockers": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"}, "uniqueItems": true},
+        "retry_evidence": {"$ref": "#/$defs/nullableString"},
+        "retry_attempt_id": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/id"}]}
+      }
+    },
     "git_branch": {"$ref": "#/$defs/nullableString"},
     "classification": {"enum": ["small", "standard", "high-risk"]},
     "routing_decision": {

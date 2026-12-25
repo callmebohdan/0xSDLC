@@ -22,6 +22,7 @@ from .config import (
     sessions_root,
 )
 from .checks import run_check
+from .environment_retry import resolve_environment_retry
 from .native import close_phase, interrupt_phase, open_phase
 from .project import agents_draft, current_git_branch, project_profile, readiness_report
 from .prompts import prompt_for
@@ -195,6 +196,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
             telemetry_changed = sync_metrics(task_dir, route, recover=True)
             if migrations or recovered or telemetry_changed:
                 save_route(task_dir / "route.json", route)
+            environment_changed = resolve_environment_retry(route, args.retry_environment)
             if route.get("status") == "needs-review":
                 if not args.resolve_review:
                     print("Task is waiting for a human review resolution. Resume with --resolve-review and record the decision.", file=sys.stderr)
@@ -233,6 +235,8 @@ def cmd_resume(args: argparse.Namespace) -> int:
             elif args.resolve_review:
                 print("--resolve-review applies only to a route waiting for human review.", file=sys.stderr)
                 return 2
+            elif environment_changed:
+                save_route(task_dir / "route.json", route)
             workspace = (args.workspace or Path(route.get("workspace") or ".")).expanduser().resolve()
             if not workspace.is_dir():
                 raise ValueError(f"workspace is not available: {workspace}")
@@ -396,6 +400,14 @@ def cmd_status(args: argparse.Namespace) -> int:
                 summary = ""
                 if verification:
                     summary = f" | criteria={verification.get('criteria_outcome') or 'unknown'} | acceptance={verification.get('acceptance_status') or 'unknown'}"
+                gate = route.get("environment_retry")
+                if gate:
+                    retry = "required"
+                    if route.get("status") == "running":
+                        retry = "running"
+                    elif gate.get("retry_evidence") and not gate.get("retry_attempt_id"):
+                        retry = "recorded"
+                    summary += f" | environment-retry={retry} ({', '.join(gate['blockers'])})"
                 print(f"{route.get('task_id', route_path.parent.name)} | {status} | {route.get('classification', '-')} | {route.get('current_phase', '-')} | {route_path.parent}{summary}")
             except (OSError, json.JSONDecodeError):
                 print(f"{route_path.parent.name} | invalid route.json | {route_path.parent}")
@@ -478,6 +490,7 @@ def build_parser() -> argparse.ArgumentParser:
     resume.add_argument("--model")
     resume.add_argument("--approve")
     resume.add_argument("--resolve-review", help="record the human resolution and rerun the stopped phase")
+    resume.add_argument("--retry-environment", help="record new evidence of a changed environment condition for one retry")
     resume.add_argument("--execute", action="store_true")
     resume.add_argument("--full", action="store_true")
     resume.add_argument("--parallel-checks", action="store_true")

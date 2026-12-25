@@ -68,6 +68,24 @@ New verification artifacts use schema `0.3`. `criteria_outcome` records whether 
 
 When acceptance is pending, use the existing `resume <task> --resolve-review "<explicit decision reference>"` flow. Open verification again, cite the decision in the new report, and re-evaluate the criteria before closing. Resume alone does not establish acceptance or change a criterion. Prior attempts remain available.
 
+## Environment-blocked test and verification retries
+
+For required test/verification evidence that cannot be obtained because of an environment limitation, add stable IDs to the report's `environment_blockers: ["ENV-001"]` metadata and keep the report status `blocked` (or `needs-review` if a human decision is separately required). Describe the affected criterion, exact command/error or evidence path, the missing capability, and the condition that would make a retry useful. Use `environment_blockers: []` when no required evidence is environment-blocked. Do not change IDs for the same unresolved condition merely because a later attempt uses different wording.
+
+The runner records the gate under `route.json.environment_retry`, including the source artifact/attempt and blocker IDs. `status` displays whether retry evidence is required, recorded, or running. Neither direct `native open` nor adapter `resume --execute --full` may start an environment-blocked phase again without changed-condition evidence.
+
+First resolve or independently check the missing capability, then record the change and a fresh evidence reference (without secrets):
+
+```text
+python scripts/0xSDLC.py resume "<task-directory>" --retry-environment "ENV-001: dependency now available; capability probe result A1"
+```
+
+For native work, open the stopped phase again after recording this evidence. For adapter execution, add `--execute --full`. If the route is also in `needs-review`, supply the separately required `--resolve-review` human decision.
+
+This records evidence for one retry, not proof that the criterion passes or that the environment really changed. The retry's report must explicitly declare its environment blockers, including `[]` to report that none remain. Repeated blocked, interrupted, or invalid retries need fresh evidence. Reusing identical normalized evidence for the same blocker ID is rejected. Preserve earlier artifacts and attempts; never create a new route just to bypass the gate. If nothing changed, stop and report the exact next action instead of invoking the same phase again.
+
+The gate only acts on declared blocker IDs and recorded evidence; it does not inspect the environment or validate the truth of supplied references. Historical reports without this optional metadata remain readable and retain their existing resume behavior.
+
 ## Reading telemetry
 
 - `route.json` stores every phase attempt under `phase_states.<phase>.attempt_history`. An attempt has an ID, UTC start/end, monotonic wall duration, outcome, report paths, call IDs, and Git HEAD at the phase boundaries when available. Git HEAD identifies the commit. It does not attest to a clean working tree.
