@@ -28,7 +28,7 @@ Make the final evidence-based decision for the current task. Verification answer
 - For `accepted` or `rejected`, include `acceptance_evidence` identifying the decision owner and explicit response for this implementation and scope. Permission to implement, successful tests, and silence do not establish acceptance. A human acceptance decision does not erase failing criteria. Approved requirement changes must be recorded before re-evaluation.
 - List reference differences and outstanding manual checks beside the decision. Element presence and passing behavior checks cannot establish visual fidelity. If rendered comparison cannot be performed, retain that evidence gap.
 
-- Every required criterion needs a row in the evidence table.
+- Every required criterion needs a row in the evidence table. When validating native work, cite relevant `checks/<check-id>.json` journals for captured command results; use before/after fingerprints and scope to assess freshness. Missing fingerprints or unwrapped/external checks need independent evidence, not inferred measurements.
 - Give each criterion an explicit result: `pass`, `fail`, `blocked`, `needs-review`, or `not-required`.
 - If a required command or tool is unavailable, preserve the exact command and error evidence, classify the limitation as `environment`, and keep only the affected criterion `blocked` or `needs-review`.
 - An environment workaround is separate evidence; it does not erase the original failure. Do not mark the route `verified` while any required criterion remains blocked or needs review.

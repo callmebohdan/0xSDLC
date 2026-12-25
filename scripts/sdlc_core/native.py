@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .artifacts import record_verification, validate_artifact
+from .checks import recover_checks
 from .config import PHASE_ARTIFACTS
 from .prompts import prompt_for
 from .routing import apply_route_directives
@@ -37,6 +38,7 @@ def close_phase(task_dir: Path, route: dict[str, Any], attempt_id: str, outcome:
     state = route["phase_states"][phase]
     if state["status"] != "running" or state.get("attempt_id") != attempt_id:
         raise ValueError(f"no open native phase for attempt {attempt_id}")
+    recover_checks(task_dir, attempt_id)
     artifact = state["attempt_history"][-1]["artifacts"][0]
     metadata = validate_artifact(task_dir / artifact, task_dir.name, phase)
     if phase == "verify":
@@ -69,5 +71,6 @@ def interrupt_phase(task_dir: Path, route: dict[str, Any], attempt_id: str) -> N
     state = route["phase_states"][route["current_phase"]]
     if state["status"] != "running" or state.get("attempt_id") != attempt_id:
         raise ValueError(f"no open native phase for attempt {attempt_id}")
+    recover_checks(task_dir, attempt_id)
     recover_interrupted(route)
     save_route(task_dir / "route.json", route)

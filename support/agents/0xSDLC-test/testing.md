@@ -13,7 +13,7 @@ Produce an honest test report for the implemented slice against the specificatio
 ## Procedure
 
 1. Establish or reuse the baseline. If a relevant test failed before the change, record it as baseline.
-2. Run the narrowest targeted tests first, then relevant integration or system checks.
+2. Run the narrowest targeted tests first, then relevant integration or system checks. During an open native phase, use `native check` for suitable authorized local commands and cite the resulting journal paths. Record unwrapped or external evidence separately; do not infer exit codes or elapsed time from phase timings.
 3. Exercise happy path, validation, empty state, boundary values, unauthorized access, failure recovery, and compatibility cases that apply.
 4. Compare actual behavior to each acceptance criterion, not just to test names.
 5. Add a focused test only when it makes a requirement executable or prevents a regression.

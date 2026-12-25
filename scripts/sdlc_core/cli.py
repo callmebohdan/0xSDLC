@@ -21,6 +21,7 @@ from .config import (
     session_roots,
     sessions_root,
 )
+from .checks import run_check
 from .native import close_phase, interrupt_phase, open_phase
 from .project import agents_draft, current_git_branch, project_profile, readiness_report
 from .prompts import prompt_for
@@ -414,6 +415,9 @@ def cmd_native(args: argparse.Namespace) -> int:
             if args.action == "open":
                 attempt, artifact, prompt = open_phase(task_dir, route, args.phase)
                 print(json.dumps({"attempt_id": attempt, "artifact": str(task_dir / artifact), "prompt": str(task_dir / prompt)}))
+            elif args.action == "check":
+                argv = args.argv[1:] if args.argv[:1] == ["--"] else args.argv
+                return run_check(task_dir, route, args.attempt, argv, cwd=args.cwd, timeout=args.timeout, redact=args.redact_arg)
             elif args.action == "close":
                 close_phase(task_dir, route, args.attempt, args.outcome)
                 print(route["status"])
@@ -500,12 +504,19 @@ def build_parser() -> argparse.ArgumentParser:
     close_native.add_argument("task")
     close_native.add_argument("attempt")
     close_native.add_argument("--outcome", choices=["succeeded", "failed", "blocked", "needs-review"], required=True)
+    check_native = actions.add_parser("check", help="run a local command and capture evidence for an open native phase")
+    check_native.add_argument("--cwd", type=Path, help="check directory within the route workspace (default: workspace)")
+    check_native.add_argument("--timeout", type=float, help="check timeout in seconds")
+    check_native.add_argument("--redact-arg", type=int, action="append", help="zero-based argv index to redact from evidence (repeatable)")
+    check_native.add_argument("task")
+    check_native.add_argument("attempt")
+    check_native.add_argument("argv", nargs=argparse.REMAINDER, help="command and arguments after --")
     interrupt_native = actions.add_parser("interrupt")
     interrupt_native.add_argument("task")
     interrupt_native.add_argument("attempt")
-    for command in (autopilot, resume, bootstrap, status, open_native, close_native, interrupt_native):
+    for command in (autopilot, resume, bootstrap, status, open_native, close_native, interrupt_native, check_native):
         command.add_argument("--sessions-root", type=Path, help="session directory (overrides 0XSDLC_SESSIONS_ROOT)")
-    for command in (open_native, close_native, interrupt_native):
+    for command in (open_native, close_native, interrupt_native, check_native):
         command.set_defaults(func=cmd_native)
     providers = sub.add_parser("providers", help="validate provider capability profiles")
     providers.set_defaults(func=cmd_providers)
