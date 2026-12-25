@@ -23,6 +23,7 @@ from .config import (
 )
 from .checks import run_check
 from .environment_retry import resolve_environment_retry
+from .followup import active_followup, start_followup, NEW_SCOPE_MESSAGE
 from .native import close_phase, interrupt_phase, open_phase
 from .repair import start_native_repair
 from .project import agents_draft, current_git_branch, project_profile, readiness_report
@@ -63,6 +64,15 @@ def create_task(args: argparse.Namespace) -> tuple[Path, Path, dict[str, Any], s
     routing = resolve_routing(args.request, kind=args.kind, mode=args.mode, design=args.design, decision=decision)
     if decision_path is not None and routing["classification"] == "high-risk" and args.phase in {"implement", "fix"}:
         raise ValueError("sensitive changes require a full route with an approval gate before implementation")
+    parent_id = None
+    if args.parent_task:
+        if Path(args.parent_task).name != args.parent_task:
+            raise ValueError("--parent-task requires an existing task ID")
+        parent_path = resolve_task(args.parent_task, args.sessions_root, workspace)
+        parent_route = read_json(parent_path / "route.json")
+        if not isinstance(parent_route, dict) or parent_route.get("task_id") != args.parent_task:
+            raise ValueError("--parent-task could not resolve a matching task ID")
+        parent_id = args.parent_task
     tasks = sessions_root(args.sessions_root, workspace)
     check_session_writable(tasks)
     task_id = now_id(args.request)
@@ -87,6 +97,8 @@ def create_task(args: argparse.Namespace) -> tuple[Path, Path, dict[str, Any], s
     )
     route["git_branch"] = current_git_branch(workspace)
     route["runtime_identity"] = runtime_identity()
+    if parent_id:
+        route["parent_task_id"] = parent_id
     route["routing_decision"] = routing
     route["events"][0]["reason"] = routing["reason"]
     if args.native:
@@ -192,14 +204,26 @@ def is_retrospective(route: dict[str, Any]) -> bool:
 
 def cmd_resume(args: argparse.Namespace) -> int:
     try:
-        if (args.decision_actor is not None or args.decision_reference is not None) and not (args.approve or args.resolve_review):
-            raise ValueError("decision metadata requires --approve or --resolve-review")
+        if args.follow_up == "new-scope":
+            raise ValueError(NEW_SCOPE_MESSAGE.replace("<task-id>", Path(args.task).name))
+        if args.follow_up and (args.approve is not None or args.resolve_review is not None or args.repair or args.retry_environment is not None or args.execute or args.full or args.parallel_checks or args.maintainability_review or args.model or args.workspace):
+            raise ValueError("--follow-up cannot be combined with other resume actions or execution overrides")
+        if not args.follow_up and (args.finding or args.reason is not None):
+            raise ValueError("--finding and --reason require --follow-up")
+        if (args.decision_actor is not None or args.decision_reference is not None) and not (args.approve or args.resolve_review or args.follow_up):
+            raise ValueError("decision metadata requires --approve, --resolve-review or --follow-up")
         review_provenance = declared_decision("--resolve-review", args.decision_actor, args.decision_reference) if args.resolve_review else None
         approval_provenance = declared_decision("--approve", args.decision_actor, args.decision_reference) if args.approve else None
         task_dir = resolve_task(args.task, args.sessions_root, args.workspace or Path.cwd())
         check_session_writable(task_dir)
         with TaskLock(task_dir, stale_seconds=args.stale_lock_seconds):
             route, migrations = load_runnable_route(task_dir)
+            if args.follow_up:
+                decision = declared_decision("--follow-up", args.decision_actor, args.decision_reference)
+                start_followup(route, args.follow_up, args.finding, args.reason, decision)
+                save_route(task_dir / "route.json", route)
+                print(f"Follow-up {len(route['follow_ups'])} ({args.follow_up}) opened: {task_dir}")
+                return 0
             native = route.get("execution") == "native"
             if native and (args.execute or args.parallel_checks or args.maintainability_review or route["status"] == "running"):
                 raise ValueError("use native open, close, or interrupt for native phases")
@@ -425,8 +449,13 @@ def cmd_status(args: argparse.Namespace) -> int:
                 status = "retrospective" if is_retrospective(route) else route.get("status", "invalid")
                 verification = route.get("verification", {})
                 summary = ""
-                if verification:
-                    summary = f" | criteria={verification.get('criteria_outcome') or 'unknown'} | acceptance={verification.get('acceptance_status') or 'unknown'}"
+                followup = active_followup(route)
+                if route.get("parent_task_id"):
+                    summary += f" | parent={route['parent_task_id']}"
+                if followup:
+                    summary += f" | follow-up={len(route['follow_ups'])}:{followup['kind']} (open)"
+                if verification and not followup:
+                    summary += f" | criteria={verification.get('criteria_outcome') or 'unknown'} | acceptance={verification.get('acceptance_status') or 'unknown'}"
                 active = route.get("active_repair")
                 if active and route.get("execution") == "native":
                     summary += f" | repair={active['number']}:{active['phase']}"
@@ -512,6 +541,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="add the optional evidence-integrity gate after review; costs one model call",
     )
+    autopilot.add_argument("--parent-task", help="link an existing parent task ID without inheriting scope or approval")
     autopilot.set_defaults(func=cmd_autopilot)
 
     resume = sub.add_parser("resume", help="recover and continue an existing task")
@@ -521,6 +551,9 @@ def build_parser() -> argparse.ArgumentParser:
     resume.add_argument("--approve")
     resume.add_argument("--resolve-review", help="record a declared review resolution and rerun the stopped phase")
     resume.add_argument("--repair", action="store_true", help="start a bounded in-session native repair with --resolve-review")
+    resume.add_argument("--follow-up", choices=["repair", "verify", "new-scope"], help="explicitly reopen a completed native session in its existing scope")
+    resume.add_argument("--finding", action="append", default=[], help="stable follow-up finding ID (repeatable)")
+    resume.add_argument("--reason", help="reason for reopening a completed session")
     resume.add_argument("--retry-environment", help="record new evidence of a changed environment condition for one retry")
     resume.add_argument("--execute", action="store_true")
     resume.add_argument("--full", action="store_true")

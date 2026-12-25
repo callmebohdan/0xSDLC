@@ -9,7 +9,8 @@ from .artifacts import record_verification, validate_artifact
 from .checks import recover_checks
 from .config import PHASE_ARTIFACTS
 from .environment_retry import record_environment_blockers
-from .prompts import prompt_for
+from .followup import active_followup, close_followup
+from .prompts import prompt_for, sibling_artifact
 from .repair import actionable_failure, advance_native_repair, require_native_repair_scope
 from .provenance import prompt_provenance
 from .routing import apply_route_directives
@@ -27,12 +28,18 @@ def open_phase(task_dir: Path, route: dict[str, Any], phase: str) -> tuple[str, 
         expected = active["phase"]
     else:
         expected = next((name for name in route["phases"] if states[name]["status"] not in {"succeeded", "skipped"}), None)
+    followup = active_followup(route)
+    if followup and followup["kind"] == "verify" and phase != "verify":
+        raise ValueError("verify-only follow-up cannot open a code-changing or other phase")
     if phase != expected or phase == "approval":
         raise ValueError(f"cannot open {phase}; next routed phase is {expected}")
     workspace = Path(route["workspace"])
     attempt = start_attempt(task_dir, workspace, route, phase)
     state = states[phase]
-    artifact = reserve_artifact(task_dir, state, PHASE_ARTIFACTS[phase])
+    preferred = PHASE_ARTIFACTS[phase]
+    if followup:
+        preferred = sibling_artifact(preferred, f"attempt-{attempt['attempt_id']}")
+    artifact = reserve_artifact(task_dir, state, preferred)
     prompt = f"attempts/{attempt['attempt_id']}/prompt-{phase}.md"
     attempt["prompt"] = prompt
     state["lanes"]["primary"] = {"status": "running", "artifact": artifact}
@@ -54,6 +61,10 @@ def close_phase(task_dir: Path, route: dict[str, Any], attempt_id: str, outcome:
     metadata = validate_artifact(task_dir / artifact, task_dir.name, phase)
     record_environment_blockers(route, metadata, artifact)
     if phase == "verify":
+        if active_followup(route) and metadata["status"] == "verified" and (
+            metadata.get("criteria_outcome") != "pass" or metadata.get("acceptance_status") not in {"not-required", "accepted"}
+        ):
+            raise ValueError("new follow-up verification must record passing criteria and satisfied acceptance")
         record_verification(route, metadata, artifact)
     if metadata["status"] in {"blocked", "needs-review"}:
         outcome = metadata["status"]
@@ -79,6 +90,7 @@ def close_phase(task_dir: Path, route: dict[str, Any], attempt_id: str, outcome:
         index = route["phases"].index(phase) + 1
         if index == len(route["phases"]):
             route.update(status="completed", completed_at=utc_now())
+            close_followup(route)
         elif route["phases"][index] == "approval":
             transition(route_path, route, "approval", "needs-approval", persist=False)
     save_route(route_path, route)

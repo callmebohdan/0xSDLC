@@ -85,6 +85,21 @@ Native and adapter repair reservations share the existing limits: at most two cy
 
 Only a full native change route with a completed implementation can reserve repairs. Read-only and standalone routes cannot add repair; any original approval gate must already be satisfied and the new scope must remain within it. A CLI-supplied resolution is a declared decision/reference, not authenticated proof of its author. Stop when the scope changes materially or more approval is required.
 
+## Completed-session follow-ups
+
+A completed full native change session can take another explicitly declared same-scope finding or evidence/acceptance check. Record the actual decision reference and stable finding IDs:
+
+```text
+python scripts/0xSDLC.py resume "<task-id>" --follow-up repair --finding F-001 --reason "Defect within approved scope" --decision-reference "Decision A1"
+python scripts/0xSDLC.py resume "<task-id>" --follow-up verify --finding V-001 --reason "New acceptance evidence" --decision-reference "Decision A2"
+```
+
+Use `--finding` repeatedly for multiple IDs. Repair reserves a bounded fix, retest, review, optional quality-control (when routed), then verify sequence. The existing two-cycles-per-finding and four-per-route counters are not reset. If the budget was already exhausted, the opening is refused without altering the old completed record; if a later repair exhausts it while the follow-up is open, stop at needs-review. Evidence/acceptance-only follow-up opens only verify; do not edit product code or tests. For visual or reference-matching work, retain pending acceptance until an actual user response.
+
+Open and close each phase through the recorder. Existing environment retry and human approval requirements still apply, and interrupted phases are recoverable. Neither a successful fix nor a successful review completes the task; new verification is required. Read-only, standalone, retrospective, not-yet-completed or approval-unsatisfied routes cannot reopen. Any new scope must be a new session: `--follow-up new-scope` refuses and points to `autopilot "<new request>" --parent-task <task-id>`. The parent link does not inherit approval or scope. The CLI cannot judge scope or authenticate a reference; ask the user to resolve uncertainty.
+
+Route schema 0.6 stores optional `parent_task_id` and `follow_ups` entries. An entry snapshots the previous completion timestamp, verification result and attempt reference; legacy state projections are retained only when no matching attempt history exists. Unknown historical values stay null. While open, current completion/verification are cleared and status shows the active follow-up rather than a stale verified decision. New completion becomes the normal top-level result, with preceding snapshots and all earlier report/attempt/check records preserved; all follow-up reports have new filenames. `status` shows the parent link. No artifact schema change is involved.
+
 ## Environment-blocked test and verification retries
 
 For required test/verification evidence that cannot be obtained because of an environment limitation, add stable IDs to the report's `environment_blockers: ["ENV-001"]` metadata and keep the report status `blocked` (or `needs-review` if a human decision is separately required). Describe the affected criterion, exact command/error or evidence path, the missing capability, and the condition that would make a retry useful. Use `environment_blockers: []` when no required evidence is environment-blocked. Do not change IDs for the same unresolved condition merely because a later attempt uses different wording.

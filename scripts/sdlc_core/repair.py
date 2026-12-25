@@ -60,7 +60,7 @@ def require_native_repair_scope(route: dict[str, Any]) -> None:
     states = route["phase_states"]
     if states["implement"]["status"] != "succeeded":
         raise ValueError("repair requires the original implementation phase to have completed")
-    if route["routing"].get("approval") or route.get("classification") == "high-risk" or "approval" in route["phases"]:
+    if route["routing"].get("approval") or route.get("classification") == "high-risk" or "approval" in route["phases"] or "approval" in route.get("human_gates", []):
         if states.get("approval", {}).get("status") != "succeeded":
             raise ValueError("repair cannot bypass the original approval gate")
 

@@ -6,7 +6,7 @@ Resolve one specific test failure, review finding, or verification gap with the 
 
 ## Inputs
 
-- The named finding from `test-report.md`, `review.md`, or `verification.md`.
+- The named finding from `test-report.md`, `review.md`, or `verification.md`, including the explicit same-scope finding and prior-completion reference for completed-session follow-up repair.
 - Relevant `spec.md`, `plan.md`, task entry, source, tests, and current diff.
 - Root and project-local instructions.
 
