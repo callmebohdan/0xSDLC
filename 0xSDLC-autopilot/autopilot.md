@@ -22,7 +22,7 @@ Fold intake into `specify`: the brief is captured deterministically and the spec
 
 ## Initial routing decision
 
-Before preparing a native route, inspect the request and relevant repository evidence and write a compact JSON decision. Use the request's language when describing the reason. Record only an observable justification for planned work. Pass its path using `autopilot "<verbatim request>" --native --routing-decision <file>`. This uses the current agent and adds no model call.
+Before preparing a native route, inspect the request and relevant repository evidence and write a compact JSON decision. Use the request's language when describing the reason. Record only an observable justification for planned work. Pass its path using `autopilot "<verbatim request>" --title "<short readable title>" --native --routing-decision <file>`. Choose a concise title in the request language; the full request stays unchanged. This uses the current agent and adds no model call.
 
 Use a permitted temporary or Git-ignored location for the input file. The runner persists the decision in the project session, so the input file is not required to resume the route.
 

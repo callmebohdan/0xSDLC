@@ -36,8 +36,8 @@ class EndToEndTests(unittest.TestCase):
         self.temp.cleanup()
 
     def run_cli(self, *arguments: str, mode: str = "complete") -> subprocess.CompletedProcess[str]:
-        env = {**self.env, "0XSDLC_FAKE_MODE": mode}
-        return subprocess.run([sys.executable, str(CLI), *arguments], cwd=self.workspace, env=env, capture_output=True, text=True, check=False)
+        env = {**self.env, "0XSDLC_FAKE_MODE": mode, "PYTHONIOENCODING": "utf-8"}
+        return subprocess.run([sys.executable, str(CLI), *arguments], cwd=self.workspace, env=env, capture_output=True, text=True, encoding="utf-8", check=False)
 
     def test_canonical_entry_point_is_available(self) -> None:
         result = subprocess.run(

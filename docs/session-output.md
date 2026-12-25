@@ -23,7 +23,7 @@ Pass the same override to `autopilot`, `resume`, `status`, `bootstrap`, or `nati
 
 Keep one task's evidence together. Never overwrite a failed report to make the task appear green. Redact secrets and private data from artifacts before sharing them. The eight-character suffix prevents collisions while keeping paths readable.
 
-Task IDs use `YYYY-MM-DD_<task-slug>_<8-hex-id>` and do not encode the branch. `route.json` stores the originating branch in the optional `git_branch` field; it is `null` when no named Git branch is available.
+Task IDs use `YYYY-MM-DD_<task-slug>_<8-hex-id>` and do not encode the branch. Use optional `--title "short title"` on `autopilot` or a new `bootstrap`/`init` session; it only changes the directory/ID, not the stored request. Without a usable title, infer a slug from the request after removing recognizable links, paths and command flags (heuristic, not shell parsing). Names preserve native Unicode scripts, case-fold and normalize to NFC, keep letters/numbers and attached combining marks, and join words with hyphens. The slug is at most 42 Unicode codepoints, cut at a word boundary when possible; controls, path punctuation and other symbols are excluded. Use `task` only if no usable text remains. Existing names and lookups are unchanged. Older external schema validators may reject new non-ASCII IDs; Windows redirected CLI output is UTF-8 unless explicitly overridden by `PYTHONIOENCODING`. `route.json` stores the originating branch in the optional `git_branch` field; it is `null` when no named Git branch is available.
 
 The runner uses an OS lock on the persistent `.0xsdlc.guard` file. It releases when the owning process exits. On upgrade, finish any run started by the previous runtime before reopening its session. `resume --stale-lock-seconds` sets the minimum age for recovery of a legacy `.0xsdlc.lock` whose local owner has exited.
 
@@ -32,7 +32,7 @@ The runner uses an OS lock on the persistent `.0xsdlc.guard` file. It releases w
 Use the local Python runner from the repo or installed runtime. The default session directory is already covered by the repository's `.agents/` ignore rule.
 
 ```text
-python scripts/0xSDLC.py autopilot "<request>" --native
+python scripts/0xSDLC.py autopilot "<request>" --title "<short title>" --native
 python scripts/0xSDLC.py native open "<task-directory>" <phase>
 python scripts/0xSDLC.py native close "<task-directory>" <attempt-id> --outcome succeeded
 ```
