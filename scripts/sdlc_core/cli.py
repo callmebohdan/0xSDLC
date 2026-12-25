@@ -24,6 +24,7 @@ from .config import (
 from .checks import run_check
 from .environment_retry import resolve_environment_retry
 from .native import close_phase, interrupt_phase, open_phase
+from .repair import start_native_repair
 from .project import agents_draft, current_git_branch, project_profile, readiness_report
 from .prompts import prompt_for
 from .providers import select_model, validate_profiles
@@ -197,7 +198,15 @@ def cmd_resume(args: argparse.Namespace) -> int:
             if migrations or recovered or telemetry_changed:
                 save_route(task_dir / "route.json", route)
             environment_changed = resolve_environment_retry(route, args.retry_environment)
-            if route.get("status") == "needs-review":
+            if args.repair:
+                if not args.resolve_review:
+                    raise ValueError("--repair requires --resolve-review with the explicit repair scope and decision reference")
+                if not start_native_repair(task_dir, route, args.resolve_review):
+                    save_route(task_dir / "route.json", route)
+                    print(route["blocked_reason"], file=sys.stderr)
+                    return 2
+                save_route(task_dir / "route.json", route)
+            elif route.get("status") == "needs-review":
                 if not args.resolve_review:
                     print("Task is waiting for a human review resolution. Resume with --resolve-review and record the decision.", file=sys.stderr)
                     return 2
@@ -400,6 +409,9 @@ def cmd_status(args: argparse.Namespace) -> int:
                 summary = ""
                 if verification:
                     summary = f" | criteria={verification.get('criteria_outcome') or 'unknown'} | acceptance={verification.get('acceptance_status') or 'unknown'}"
+                active = route.get("active_repair")
+                if active and route.get("execution") == "native":
+                    summary += f" | repair={active['number']}:{active['phase']}"
                 gate = route.get("environment_retry")
                 if gate:
                     retry = "required"
@@ -489,7 +501,8 @@ def build_parser() -> argparse.ArgumentParser:
     resume.add_argument("--workspace", type=Path)
     resume.add_argument("--model")
     resume.add_argument("--approve")
-    resume.add_argument("--resolve-review", help="record the human resolution and rerun the stopped phase")
+    resume.add_argument("--resolve-review", help="record the review resolution and rerun the stopped phase")
+    resume.add_argument("--repair", action="store_true", help="start a bounded in-session native repair with --resolve-review")
     resume.add_argument("--retry-environment", help="record new evidence of a changed environment condition for one retry")
     resume.add_argument("--execute", action="store_true")
     resume.add_argument("--full", action="store_true")

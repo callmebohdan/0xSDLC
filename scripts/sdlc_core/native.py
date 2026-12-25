@@ -10,6 +10,7 @@ from .checks import recover_checks
 from .config import PHASE_ARTIFACTS
 from .environment_retry import record_environment_blockers
 from .prompts import prompt_for
+from .repair import actionable_failure, advance_native_repair, require_native_repair_scope
 from .routing import apply_route_directives
 from .runner import finish_attempt, reserve_artifact, save_route, start_attempt, transition
 from .storage import recover_interrupted, utc_now, write_text
@@ -19,7 +20,12 @@ def open_phase(task_dir: Path, route: dict[str, Any], phase: str) -> tuple[str, 
     if route["status"] in {"running", "needs-review", "needs-approval", "completed"}:
         raise ValueError(f"native route cannot open a phase while {route['status']}")
     states = route["phase_states"]
-    expected = next((name for name in route["phases"] if states[name]["status"] not in {"succeeded", "skipped"}), None)
+    active = route.get("active_repair")
+    if active:
+        require_native_repair_scope(route)
+        expected = active["phase"]
+    else:
+        expected = next((name for name in route["phases"] if states[name]["status"] not in {"succeeded", "skipped"}), None)
     if phase != expected or phase == "approval":
         raise ValueError(f"cannot open {phase}; next routed phase is {expected}")
     workspace = Path(route["workspace"])
@@ -52,15 +58,20 @@ def close_phase(task_dir: Path, route: dict[str, Any], attempt_id: str, outcome:
         or (phase == "review" and metadata.get("decision") != "approve")
     ):
         outcome = "needs-review"
+    if not route.get("standalone_phase") and outcome == "failed" and actionable_failure(metadata):
+        outcome = "needs-review"
     state["lanes"]["primary"]["status"] = outcome
     state["last_artifact"] = artifact
     if outcome == "succeeded":
         if not route.get("standalone_phase"):
             apply_route_directives(route, metadata, phase)
-        route.setdefault("completed_phases", []).append(phase)
+        if phase in route["phases"] and phase not in route.setdefault("completed_phases", []):
+            route["completed_phases"].append(phase)
     route_path = task_dir / "route.json"
     finish_attempt(task_dir, Path(route["workspace"]), route, phase, outcome, persist=False, artifacts=[artifact])
-    if outcome == "succeeded":
+    if route.get("active_repair"):
+        advance_native_repair(route, phase, metadata, outcome)
+    elif outcome == "succeeded":
         index = route["phases"].index(phase) + 1
         if index == len(route["phases"]):
             route.update(status="completed", completed_at=utc_now())

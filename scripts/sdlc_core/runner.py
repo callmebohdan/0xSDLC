@@ -11,10 +11,11 @@ from pathlib import Path
 from typing import Any
 
 from .artifacts import list_value, parse_front_matter, record_verification, validate_artifact
-from .config import ALLOWED_TRANSITIONS, MAX_FIX_ATTEMPTS_PER_FINDING, MAX_TOTAL_FIX_ATTEMPTS, PHASE_ARTIFACTS
+from .config import ALLOWED_TRANSITIONS, PHASE_ARTIFACTS
 from .environment_retry import consume_environment_retry, record_environment_blockers
 from .prompts import prompt_for, sibling_artifact
 from .providers import adapter_command, load_profile
+from .repair import reserve_repair
 from .routing import apply_route_directives
 from .schemas import validate_route
 from .storage import utc_now, write_json, write_text
@@ -286,26 +287,9 @@ def run_fix_loop(
             route.update({"status": "needs-review", "blocked_reason": "read-only route found a product issue; implementation is not permitted"})
             save_route(route_path, route)
             return 4
-        history, total = route.setdefault("finding_attempts", {}), route.get("fix_attempts", 0)
-        exhausted = [finding for finding in findings if history.get(finding, 0) >= MAX_FIX_ATTEMPTS_PER_FINDING]
-        if exhausted or total >= MAX_TOTAL_FIX_ATTEMPTS:
-            route.update({"status": "needs-review", "blocked_reason": f"fix limit reached for: {', '.join(exhausted) or 'cycle'}"})
-            route.setdefault("events", []).append({"event": "fix-limit-reached", "findings": exhausted, "at": utc_now(), "reason": "bounded repair budget exhausted"})
+        if not reserve_repair(route, source_phase, findings):
             save_route(route_path, route)
             return 4
-        attempt = total + 1
-        route["fix_attempts"] = attempt
-        for finding in findings:
-            history[finding] = history.get(finding, 0) + 1
-        route.setdefault("fix_history", []).append({"attempt": attempt, "findings": findings, "at": utc_now()})
-        route.setdefault("events", []).append({
-            "event": "repair-loop-started", "source_phase": source_phase, "attempt": attempt,
-            "findings": findings, "at": utc_now(),
-            "reason": f"{source_phase} reported stable blocking findings",
-        })
-        route["active_repair"] = {
-            "number": attempt, "phase": "fix", "previous_attempts": route["phase_states"].get("fix", {}).get("attempts", 0),
-        }
         save_route(route_path, route)
 
 
