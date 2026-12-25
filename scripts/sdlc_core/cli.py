@@ -25,7 +25,8 @@ from .native import close_phase, interrupt_phase, open_phase
 from .project import agents_draft, current_git_branch, project_profile, readiness_report
 from .prompts import prompt_for
 from .providers import select_model, validate_profiles
-from .routing import classify, infer_mode, migrate_route, needs_design, route_payload
+from .routing import migrate_route, route_payload
+from .routing_decisions import resolve_routing
 from .runner import run_full_cycle, run_phase, save_route, transition
 from .schemas import validate_route
 from .storage import TaskLock, check_session_writable, read_json, recover_interrupted, utc_now, write_json, write_text
@@ -51,6 +52,13 @@ def create_task(args: argparse.Namespace) -> tuple[Path, Path, dict[str, Any], s
     workspace = args.workspace.expanduser().resolve()
     if not workspace.is_dir():
         raise ValueError(f"workspace is not a directory: {workspace}")
+    decision_path = args.routing_decision
+    decision = read_json(decision_path) if decision_path is not None else None
+    if decision_path is not None and decision is None:
+        raise ValueError("routing decision must be a JSON object")
+    routing = resolve_routing(args.request, kind=args.kind, mode=args.mode, design=args.design, decision=decision)
+    if decision_path is not None and routing["classification"] == "high-risk" and args.phase in {"implement", "fix"}:
+        raise ValueError("sensitive changes require a full route with an approval gate before implementation")
     tasks = sessions_root(args.sessions_root, workspace)
     check_session_writable(tasks)
     task_id = now_id(args.request)
@@ -60,9 +68,7 @@ def create_task(args: argparse.Namespace) -> tuple[Path, Path, dict[str, Any], s
         model = "native" if args.model == "auto" else args.model
     else:
         model = select_model(args.model)
-    kind = args.kind or classify(args.request)
-    mode = infer_mode(args.request, args.mode)
-    include_design = True if kind == "high-risk" else (args.design if args.design is not None else needs_design(args.request, kind))
+    kind, mode, include_design = routing["classification"], routing["mode"], routing["design"]
     route = route_payload(
         task_id,
         args.request,
@@ -76,6 +82,8 @@ def create_task(args: argparse.Namespace) -> tuple[Path, Path, dict[str, Any], s
         args.quality_control,
     )
     route["git_branch"] = current_git_branch(workspace)
+    route["routing_decision"] = routing
+    route["events"][0]["reason"] = routing["reason"]
     if args.native:
         route["execution"] = "native"
     if args.parallel_checks:
@@ -436,6 +444,7 @@ def build_parser() -> argparse.ArgumentParser:
     autopilot.add_argument("--workspace", type=Path, default=Path.cwd())
     autopilot.add_argument("--model", default="auto")
     autopilot.add_argument("--kind", choices=sorted(BASE_PHASES))
+    autopilot.add_argument("--routing-decision", type=Path, help="JSON decision with classification, mode, design, reason and planned risk_signals")
     design = autopilot.add_mutually_exclusive_group()
     design.add_argument("--with-design", dest="design", action="store_true")
     design.add_argument("--without-design", dest="design", action="store_false")

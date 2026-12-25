@@ -1,0 +1,23 @@
+[
+  {"request": "Update the preferences screen. Do not deploy or change the database schema.", "classification": "standard", "mode": "change"},
+  {"request": "Change the layout; never modify authentication or deployment.", "classification": "standard", "mode": "change"},
+  {"request": "Do not deploy, but migrate the database.", "classification": "high-risk", "mode": "change"},
+  {"request": "Do not skip the database migration.", "classification": "high-risk", "mode": "change"},
+  {"request": "Fix a label without changing database schema.", "classification": "small", "mode": "change"},
+  {"request": "Run a production-mode build.", "classification": "standard", "mode": "change"},
+  {"request": "Deploy the application to production.", "classification": "high-risk", "mode": "change"},
+  {"request": "Change src/auth/service.py.", "classification": "high-risk", "mode": "change"},
+  {"request": "Update the layout using docs/audit.md.", "classification": "standard", "mode": "change"},
+  {"request": "Review docs/audit.md without changing files.", "classification": "standard", "mode": "assessment"},
+  {"request": "Investigate and fix the broken export.", "classification": "small", "mode": "change"},
+  {"request": "Investigate the broken export without changing code.", "classification": "standard", "mode": "diagnose"},
+  {"request": "Why is login broken?", "classification": "standard", "mode": "diagnose"},
+  {"request": "Assess this harness for gaps.", "classification": "standard", "mode": "assessment"},
+  {"request": "Додай таблицю в базу даних.", "classification": "high-risk", "mode": "change"},
+  {"request": "Онови екран. Не змінюй базу даних і не розгортай застосунок.", "classification": "standard", "mode": "change"},
+  {"request": "Не розгортай застосунок, але додай міграцію бази даних.", "classification": "high-risk", "mode": "change"},
+  {"request": "Відтвори макет із docs/audit.md.", "classification": "standard", "mode": "change"},
+  {"request": "Проаналізуй код без змін.", "classification": "standard", "mode": "assessment"},
+  {"request": "Чому експорт не працює?", "classification": "standard", "mode": "diagnose"},
+  {"request": "Виправ помилку експорту.", "classification": "small", "mode": "change"}
+]

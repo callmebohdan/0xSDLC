@@ -10,6 +10,14 @@ Optional attempt history, nullable usage totals, and per-metric coverage extend 
 
 The optional `git_branch` route field records the branch at task creation independently of the task ID. It is `null` outside a named Git branch; older routes without the field remain valid.
 
+## Initial routing decisions
+
+`routing-decision.schema.json` describes the optional `--routing-decision` JSON input. It requires a classification, intent mode, design choice, observable reason and list of planned sensitive effects. The runtime validates this structure before creating a session and promotes declared sensitive change effects to a high-risk route with design and approval. Standalone implementation cannot bypass this gate. Read-only decisions cannot declare planned sensitive changes.
+
+Route schema `0.5` adds optional `routing_decision` provenance. It records the normalized initial decision, source (`decision-file`, `cli`, or `heuristic`), reason and any safety adjustment. Later audit evidence can add gates without rewriting this initial record. Older routes remain valid and their original decision provenance stays unknown.
+
+Decision validation checks declared effects and choices. It cannot prove that an agent found every sensitive effect or correctly interpreted user authorization. The audit contract requires that scope check. Wording heuristics remain a limited fallback with synthetic English/Ukrainian regressions.
+
 ## Artifact schema 0.3
 
 New verification reports use `0.3`. They require `criteria_outcome` (`pass`, `fail`, `blocked`, `needs-review`) and `acceptance_status` (`not-required`, `pending`, `accepted`, `rejected`). Accepted or rejected decisions require a nonempty explicit human decision reference in `acceptance_evidence`. `verified` requires `criteria_outcome: pass` and acceptance `not-required` or `accepted`.

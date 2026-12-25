@@ -11,11 +11,31 @@ from .storage import utc_now
 from .telemetry import summarize
 
 
+def intent_text(request: str, *, mask_paths: bool = True) -> str:
+    """Extract fallback hints, excluding paths and locally negated clauses."""
+    text = re.sub(
+        r"https?://\S+|\b[A-Za-z]:[\\/]\S+|(?:[\w.-]+[\\/])+[\w./\\-]+|\b[\w.-]+\.(?:md|json|py|yaml|yml|toml|txt|html|tsx|jsx|js|cpp|h)\b",
+        " ", request, flags=re.I,
+    ) if mask_paths else request
+    text = text.casefold()
+    clauses = re.split(r"[.;\n,]|\b(?:but|however|але|проте)\b", text)
+    active = []
+    for clause in clauses:
+        excluded = re.search(r"\b(?:do\s+not|don't|never|without|не|без)\s+(?!(?:only|skip|omit|forget|avoid|лише|тільки)\b)", clause)
+        active.append(clause[:excluded.start()] if excluded else clause)
+    return " ".join(active)
+
+
 def classify(request: str) -> str:
-    high_risk = re.compile(r"\b(auth|authentication|authorization|security|secret|credential|password|migration|database|deploy|deployment|production|billing|payment|public api|delete)\b", re.I)
-    if high_risk.search(request):
+    text = intent_text(request, mask_paths=False)
+    high_risk = re.compile(
+        r"\b(auth|authentication|authorization|security|secrets?|credentials?|passwords?|migrations?|database|deploy(?:ment|ing)?|production(?![- ]mode\b)|billing|payments?|public api|delet(?:e|es|ing|ion))\b"
+        r"|\b(?:автентифікац\w*|аутентифікац\w*|авторизац\w*|секрет\w*|парол\w*|міграц\w*|баз[аиуі]\s+даних|розгортан\w*|розгорн\w*|депло\w*|продакш\w*|платеж\w*|оплат\w*|видал\w*)\b",
+        re.I,
+    )
+    if high_risk.search(text):
         return "high-risk"
-    if len(request.split()) <= 14 and re.search(r"\b(fix|rename|typo|format|small|add test|update readme)\b", request, re.I):
+    if len(request.split()) <= 14 and re.search(r"\b(fix|rename|typo|format|small|add test|update readme|виправ\w*|переймен\w*)\b", text, re.I):
         return "small"
     return "standard"
 
@@ -23,16 +43,18 @@ def classify(request: str) -> str:
 def needs_design(request: str, kind: str) -> bool:
     if kind == "high-risk":
         return True
-    return bool(re.search(r"\b(architecture|integrat(?:e|ion)|cross[- ](?:module|service)|new (?:service|storage|workflow)|data model|protocol|concurren|performance)\b", request, re.I))
+    return bool(re.search(r"\b(architecture|integrat(?:e|ion)|cross[- ](?:module|service)|new (?:service|storage|workflow)|data model|protocol|concurren\w*|performance|архітектур\w*|інтеграц\w*|протокол\w*|продуктивн\w*)\b", intent_text(request), re.I))
 
 
 def infer_mode(request: str, requested: str = "auto") -> str:
     if requested != "auto":
         return requested
-    if re.search(r"\b(diagnos(?:e|is)|investigate|why\s+(?:is|does|did)|root cause)\b", request, re.I):
+    text = intent_text(request)
+    if re.search(r"\b(implement|build|add|create|change|update|refactor|fix|remove|rename|migrate|додай|додати|створи|створити|зміни|змінити|онови|оновити|виправ\w*|рефактор\w*|прибери|переймен\w*)\b", text, re.I):
+        return "change"
+    if re.search(r"\b(diagnos(?:e|is)|investigate|why\s+(?:is|does|did)|root cause|чому|досліди|діагност\w*)\b", text, re.I):
         return "diagnose"
-    change_intent = re.search(r"\b(implement|build|add|create|change|update|refactor|fix|remove|rename|migrate)\b", request, re.I)
-    if not change_intent and re.search(r"\b(assess|assessment|analy[sz]e|research|review|audit|find\s+(?:gaps|issues))\b", request, re.I):
+    if re.search(r"\b(assess|assessment|analy[sz]e|research|review|audit|find\s+(?:gaps|issues)|оціни|оцінити|проаналіз\w*|переглянь|аудит)\b", text, re.I):
         return "assessment"
     return "change"
 

@@ -71,6 +71,9 @@ route_reason: ""
 
 ## Audit conclusion
 
+- Initial routing decision and scope/effect evidence confirming it, or discrepancy:
+- Needed gate additions (`risk_level`, `route_add`, `route_reason`), if applicable:
+
 - Baseline status: `green` / `failing` / `not-run` / `blocked`
 - Files safe to change:
 - Files requiring approval:

@@ -26,6 +26,12 @@ The synthetic [reference_ui_mismatch](../tests/scenarios/reference_ui_mismatch/R
 
 Run structural checks first, then the narrowest relevant task checks. A harness change is acceptable only when it preserves or improves the expected route and evidence while not adding unmeasured calls to ordinary tasks.
 
+## Routing regressions
+
+`tests/scenarios/routing-cases.json` contains synthetic English/Ukrainian requests covering exclusions, affirmative sensitive changes, path names, and diagnosis versus change intent. `tests/test_routing_decisions.py` checks fallback results and structured decisions independently of request language. End-to-end cases verify reason/provenance recording, approval before sensitive implementation, read-only boundaries, invalid-input handling, and native preparation without an adapter call.
+
+These are deterministic contract checks. They do not establish general multilingual understanding or that a live agent selected the correct effects. A live evaluation must inspect the decision and audit evidence alongside the original request.
+
 ## Cost decisions
 
 1. Start sequentially with the smallest route.
