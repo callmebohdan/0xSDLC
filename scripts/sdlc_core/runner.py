@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from .artifacts import list_value, parse_front_matter, record_verification, validate_artifact
+from .artifacts import check_ids, list_value, parse_front_matter, record_verification, validate_artifact
 from .config import ALLOWED_TRANSITIONS, PHASE_ARTIFACTS
 from .environment_retry import consume_environment_retry, record_environment_blockers
 from .prompts import prompt_for, sibling_artifact
@@ -204,6 +204,8 @@ def run_phase(
         return next(result for result in results if result)
     try:
         metadata = {artifact: validate_artifact(task_dir / artifact, task_dir.name, phase) for _, artifact in lanes}
+        if phase in {"test", "verify"} and metadata[primary].get("schema_version") == "0.4" and check_ids(metadata[primary]):
+            raise ValueError("adapter reports cannot cite native check IDs; declare external or manual evidence instead")
         record_environment_blockers(route, metadata[primary], primary)
     except (OSError, ValueError) as exc:
         finish_attempt(task_dir, workspace, route, phase, "blocked", reason=f"invalid required artifact: {exc}")

@@ -8,7 +8,7 @@ from pathlib import Path
 
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
 ROUTE_SCHEMA_VERSION = "0.6"
-ARTIFACT_SCHEMA_VERSION = "0.3"
+ARTIFACT_SCHEMA_VERSION = "0.4"
 MAX_FIX_ATTEMPTS_PER_FINDING = 2
 MAX_TOTAL_FIX_ATTEMPTS = 4
 VALID_ARTIFACT_STATUS = {"ready", "needs-review", "blocked", "verified"}

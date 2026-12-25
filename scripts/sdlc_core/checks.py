@@ -12,6 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from .artifacts import CHECK_ID_PATTERN, check_ids, passing_evidence
 from .storage import read_json, utc_now, write_json
 
 
@@ -173,3 +174,103 @@ def run_check(task_dir: Path, route: dict[str, Any], attempt_id: str, argv: list
     if event["error"]:
         print(event["error"], file=sys.stderr)
     return cli_code
+
+
+def check_freshness(check: dict[str, Any], current: dict[str, Any]) -> str:
+    end = check.get("fingerprint_end")
+    if not isinstance(end, dict) or not end.get("digest") or not current.get("digest"):
+        return "unknown"
+    if not end.get("algorithm") or end["algorithm"] != current.get("algorithm"):
+        return "unknown"
+    return "fresh" if end["digest"] == current["digest"] else "stale"
+
+
+def check_result(check: dict[str, Any]) -> str:
+    outcome = check.get("outcome")
+    code = check.get("exit_code")
+    completed = bool(check.get("finished_at"))
+    if completed and outcome == "succeeded" and type(code) is int and code == 0:
+        return "succeeded"
+    if completed and outcome == "failed" and type(code) is int and code != 0:
+        return "failed"
+    return "not_completed"
+
+
+def summarize_checks(task_dir: Path, route: dict[str, Any], phase: str, attempt_id: str,
+                     metadata: dict[str, str]) -> dict[str, Any]:
+    """Snapshot this attempt's checks and validate any explicitly relied-on journals."""
+    current = worktree_fingerprint(Path(route["workspace"]).resolve(), task_dir)
+    attempts = {
+        (name, item["attempt_id"])
+        for name, state in route["phase_states"].items()
+        for item in state.get("attempt_history", [])
+        if item.get("source") == "native"
+    }
+    records: dict[str, dict[str, Any]] = {}
+    summary: dict[str, Any] = {key: 0 for key in ("recorded", "succeeded", "failed", "not_completed", "stale", "unknown")}
+    summary["fingerprint"] = current
+    for path in (task_dir / "checks").glob("*.json"):
+        check = read_json(path)
+        own = check.get("attempt_id") == attempt_id
+        identity = (check.get("phase"), check.get("attempt_id"))
+        valid = (
+            CHECK_ID_PATTERN.fullmatch(path.stem) and check.get("check_id") == path.stem
+            and check.get("task_id") == route["task_id"]
+            and check.get("source") == "native-check" and identity in attempts
+        )
+        if own and (not valid or identity[0] != phase):
+            raise ValueError(f"invalid check journal for this attempt: {path.name}")
+        if not valid:
+            continue
+        records[path.stem] = check
+        if own:
+            summary["recorded"] += 1
+            summary[check_result(check)] += 1
+            freshness = check_freshness(check, current)
+            if freshness != "fresh":
+                summary[freshness] += 1
+
+    if metadata.get("schema_version") == "0.4":
+        ids = check_ids(metadata)
+        summary.update(cited=len(ids), reused=0, citation_unknown=0)
+        allowed_phases = {"test", "verify"} if phase == "verify" else {"test"}
+        for check_id in ids:
+            check = records.get(check_id)
+            if check is None or check["phase"] not in allowed_phases:
+                raise ValueError(f"check_id {check_id} is not a known native {phase} evidence journal for this task")
+            freshness = check_freshness(check, current)
+            if check["attempt_id"] != attempt_id:
+                summary["reused"] += 1
+            if freshness == "unknown":
+                summary["citation_unknown"] += 1
+            if passing_evidence(metadata):
+                if check_result(check) != "succeeded" or freshness == "stale":
+                    raise ValueError(f"passing evidence cites failed, unfinished, or stale check {check_id}; rerun and cite a successful current check")
+                if freshness == "unknown" and metadata["evidence_source"] not in {"external", "manual"}:
+                    raise ValueError(f"check {check_id} has unknown fingerprint freshness; provide independent external/manual evidence or rerun with a comparable fingerprint")
+    return summary
+
+
+def check_status(route: dict[str, Any], phase: str) -> str | None:
+    """Describe the current projection, never retroactively recompute old evidence."""
+    state = route.get("phase_states", {}).get(phase)
+    if not state or state.get("status") == "skipped":
+        return None
+    if state.get("status") in {"pending", "running"}:
+        return f"{phase}: checks not closed"
+    history = state.get("attempt_history", [])
+    latest = history[-1] if history else {}
+    if latest.get("outcome") == "interrupted":
+        return f"{phase}: checks not closed (interrupted)"
+    summary = latest.get("check_summary")
+    if not isinstance(summary, dict):
+        return f"{phase}: check summary unknown (no close-time summary)"
+    count = summary["recorded"]
+    text = (
+        "no recorded checks" if not count else
+        f"{count} recorded checks, {summary['succeeded']} succeeded, {summary['failed']} failed, "
+        f"{summary['not_completed']} not completed, {summary['stale']} stale, {summary['unknown']} freshness unknown"
+    )
+    if "cited" in summary:
+        text += f"; {summary['cited']} cited ({summary['reused']} reused, {summary['citation_unknown']} freshness unknown)"
+    return f"{phase}: {text}"

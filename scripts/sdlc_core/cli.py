@@ -21,7 +21,7 @@ from .config import (
     session_roots,
     sessions_root,
 )
-from .checks import run_check
+from .checks import check_status, run_check
 from .environment_retry import resolve_environment_retry
 from .followup import active_followup, start_followup, NEW_SCOPE_MESSAGE
 from .native import close_phase, interrupt_phase, open_phase
@@ -467,6 +467,11 @@ def cmd_status(args: argparse.Namespace) -> int:
                     elif gate.get("retry_evidence") and not gate.get("retry_attempt_id"):
                         retry = "recorded"
                     summary += f" | environment-retry={retry} ({', '.join(gate['blockers'])})"
+                if route.get("execution") == "native":
+                    for phase in ("test", "verify"):
+                        evidence = check_status(route, phase)
+                        if evidence:
+                            summary += f" | {evidence}"
                 print(f"{route.get('task_id', route_path.parent.name)} | {status} | {route.get('classification', '-')} | {route.get('current_phase', '-')} | {route_path.parent}{summary}")
             except (OSError, json.JSONDecodeError):
                 print(f"{route_path.parent.name} | invalid route.json | {route_path.parent}")

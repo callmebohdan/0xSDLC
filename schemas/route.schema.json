@@ -48,6 +48,7 @@
             "rejected"
           ]
         },
+        "acceptance_reason": {"type": "string"},
         "acceptance_evidence": {
           "type": [
             "string",
@@ -182,11 +183,25 @@
       },
       "additionalProperties": true
     },
+    "checkSummary": {
+      "type": "object",
+      "required": ["recorded", "succeeded", "failed", "not_completed", "stale", "unknown", "fingerprint"],
+      "properties": {
+        "recorded": {"$ref": "#/$defs/count"}, "succeeded": {"$ref": "#/$defs/count"},
+        "failed": {"$ref": "#/$defs/count"}, "not_completed": {"$ref": "#/$defs/count"},
+        "stale": {"$ref": "#/$defs/count"}, "unknown": {"$ref": "#/$defs/count"},
+        "fingerprint": {"type": "object", "required": ["algorithm", "commit", "digest", "reason"],
+          "properties": {"algorithm": {"const": "git-worktree-sha256-v1"}, "commit": {"$ref": "#/$defs/nullableString"}, "digest": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"}, "reason": {"$ref": "#/$defs/nullableString"}}},
+        "cited": {"$ref": "#/$defs/count"}, "reused": {"$ref": "#/$defs/count"}, "citation_unknown": {"$ref": "#/$defs/count"}
+      },
+      "dependentRequired": {"cited": ["reused", "citation_unknown"], "reused": ["cited", "citation_unknown"], "citation_unknown": ["cited", "reused"]}
+    },
     "attempt": {
       "type": "object",
       "required": ["attempt_id", "source", "provenance", "outcome", "started_at", "finished_at", "duration_ms", "commit_start", "commit_end", "call_ids", "artifacts"],
       "properties": {
         "attempt_id": {"$ref": "#/$defs/id"},
+        "check_summary": {"$ref": "#/$defs/checkSummary"},
         "runtime_identity": {"$ref": "#/$defs/runtimeIdentity"},
         "runtime_identity_end": {"$ref": "#/$defs/runtimeIdentity"},
         "prompt_provenance": {"$ref": "#/$defs/promptProvenance"},

@@ -1,11 +1,15 @@
 ---
-schema_version: "0.3"
+schema_version: "0.4"
 task_id: "{{task_id}}"
 phase: "verify"
 status: "needs-review"
 criteria_outcome: "needs-review"
 environment_blockers: []
-acceptance_status: "not-required"
+acceptance_status: "pending"
+acceptance_reason: ""
+check_ids: []
+evidence_source: "absent"
+evidence_reason: ""
 acceptance_evidence: ""
 agent: "verifier"
 inputs: ["brief.md", "spec.md", "implementation.md", "test-report.md", "review.md"]
@@ -15,6 +19,8 @@ assumptions: []
 # Verification
 
 <!-- `verified` is a proof decision, not a confidence statement. Every required criterion needs evidence. -->
+
+Set `check_ids` to unique native check IDs relied on (without paths), and `evidence_source` to `checks`, or declare `external`, `manual`, or `absent` with a specific `evidence_reason`. External/manual may also cite checks. A pass cannot cite failed, unfinished or stale checks; unknown fingerprint freshness requires independent external/manual evidence. Absent evidence cannot support a pass. Mention superseded failures in the report body, not as relied-on citations. Verify may reuse still-current test checks.
 
 ## Verification scope
 
@@ -46,7 +52,7 @@ Identify the reference revision, states and viewport sizes. Element presence doe
 - Decision owner and reference to their explicit response, matching `acceptance_evidence`:
 - Outstanding manual checks / decisions:
 
-Passing checks do not establish human acceptance. Use `pending` until a required decision is recorded. For `accepted` or `rejected`, cite an explicit human response covering this implementation and scope. Earlier permission to implement and silence are insufficient. User acceptance does not turn a failing required criterion into a pass. Record any approved requirement change explicitly before re-evaluation.
+Use `acceptance_reason` for `not-required` with a specific explanation. Visual or reference-matching work stays `pending` until an actual user response. Passing checks do not establish human acceptance. Use `pending` until a required decision is recorded. For `accepted` or `rejected`, cite an explicit human response covering this implementation and scope. Earlier permission to implement and silence are insufficient. User acceptance does not turn a failing required criterion into a pass. Record any approved requirement change explicitly before re-evaluation.
 
 ## Required gates
 
