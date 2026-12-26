@@ -48,6 +48,37 @@ Dashed follow-up paths apply only to completed full native change sessions. Such
 
 The goal is not to make an AI agent autonomous at any cost. The goal is to make AI-assisted engineering understandable, repeatable, recoverable, and safe enough to supervise.
 
+## Quick start
+
+Requires Python 3.10+ and Git. From a new checkout:
+
+```shell
+git clone https://github.com/callmebohdan/0xSDLC.git
+cd 0xSDLC
+python scripts/install.py
+```
+
+For an existing installation, update your clean main checkout and run:
+
+```shell
+git pull --ff-only origin main
+python scripts/install.py --force
+```
+
+This publishes the user-level runtime and portable skills, preserving project sessions and sibling skills. Restart or rescan your coding host, then invoke the installed autopilot or agent skill.
+
+### Optional hourly updates (Windows)
+
+From the repository, enable automatic user-level updates while signed in:
+
+```powershell
+python scripts/0xsdlc-autoupdate.py install
+python scripts/0xsdlc-autoupdate.py status
+python scripts/0xsdlc-autoupdate.py uninstall
+```
+
+The updater uses a separate clone of this repository's main branch, runs the full regression suite and a staged install before publishing, and defers when known sessions or installers are active. It does not touch your working checkout. Uninstalling the scheduled task leaves 0xSDLC installed. See [installation and automatic-update safeguards](docs/install.md#windows-hourly-auto-update) for supported locations, manual checks and limitations.
+
 ## Why 0xSDLC exists
 
 Coding models are good at producing code quickly, but speed alone does not guarantee that the change solves the right problem. Common failures include:
@@ -159,15 +190,9 @@ Source contracts are versioned in this repository. Provider integrations consume
 
 This keeps each project's evidence together and Git-ignored, without mixing it with the shared runtime library. For workspaces outside a Git repository, 0xSDLC uses the workspace directory as the project root. Existing sessions in `%USERPROFILE%\\.agents\\0xsdlc\\sessions` remain discoverable by task ID as a legacy location.
 
-## Install and use
+## Use the installed skills
 
-Run the single rollout command from the repository root:
-
-```powershell
-python scripts\\install.py --force
-```
-
-This publishes the model-neutral 0xSDLC library to `%USERPROFILE%\\.agents\\0xsdlc` and registers the portable skill wrappers in the native user-level skill locations for Codex, Claude Code, Cursor, and compatible tools. It does not install provider CLIs or configure credentials.
+Follow the [Quick start](#quick-start) to publish the runtime and portable skill wrappers. The installer does not install provider CLIs or configure credentials.
 
 The contract library is shared; the invocation surface is provider-specific:
 

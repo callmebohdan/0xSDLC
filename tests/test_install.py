@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 import sys
 import tempfile
@@ -49,6 +50,91 @@ class InstallTests(unittest.TestCase):
             self.assertTrue(stage_root.is_dir())
             self.assertTrue(backup.is_file())
             self.assertEqual(backup.read_text(encoding="utf-8"), "original")
+
+    def test_installer_lock_prevents_concurrent_publish_and_preserves_recovery(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = Path(directory) / "runtime"
+            runtime.mkdir()
+            keep = runtime / "keep.txt"
+            keep.write_text("existing", encoding="utf-8")
+            args = [sys.executable, str(INSTALLER), "--agents-dir", str(runtime), "--skip-provider-skills", "--force"]
+            with INSTALLER_MODULE.install_locks([runtime]):
+                blocked = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, check=False)
+                self.assertEqual(blocked.returncode, 2)
+                self.assertIn("another 0xSDLC install", blocked.stderr)
+                self.assertEqual(keep.read_text(encoding="utf-8"), "existing")
+                self.assertFalse((runtime / "scripts").exists())
+            recovery = runtime / ".0xsdlc-stage-fixture"
+            recovery.mkdir()
+            (recovery / "backup").write_text("recoverable", encoding="utf-8")
+            blocked = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, check=False)
+            self.assertEqual(blocked.returncode, 2)
+            self.assertIn("unfinished install recovery data", blocked.stderr)
+            self.assertEqual((recovery / "backup").read_text(encoding="utf-8"), "recoverable")
+
+    def test_forced_exit_after_backup_preserves_recovery_and_refuses_retry(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            import runpy
+            updater_module = runpy.run_path(str(ROOT / "scripts" / "0xsdlc-autoupdate.py"))
+            updater = updater_module["Updater"](Path(directory), process_probe=lambda: False)
+            root = updater.roots[0]
+            root.mkdir(parents=True)
+            destination = root / "AGENTS.md"
+            destination.write_text("original", encoding="utf-8")
+            managed = [[0, "AGENTS.md"]]
+            marker = {"commit": "a" * 40, "managed": managed,
+                      "fingerprint": updater_module["install_fingerprint"](updater.roots, managed)}
+            updater.state.write_text(json.dumps(marker), encoding="utf-8")
+            marker_bytes = updater.state.read_bytes()
+            script = (
+                "import os, pathlib, runpy, sys\n"
+                "from unittest.mock import patch\n"
+                "m=runpy.run_path(sys.argv[1]); root=pathlib.Path(sys.argv[2]); stages=[]; ops=[]\n"
+                "m['stage_copy'](pathlib.Path(sys.argv[1]), root/'AGENTS.md', root, stages, ops)\n"
+                "replace=os.replace\n"
+                "def stop(src, dst):\n"
+                " replace(src,dst)\n"
+                " if pathlib.Path(dst).name=='backup': os._exit(83)\n"
+                "with patch.object(os,'replace',side_effect=stop): m['apply_staged'](ops,stages)\n"
+            )
+            child = subprocess.run([sys.executable, "-B", "-c", script, str(INSTALLER), str(root)],
+                                   cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(child.returncode, 83, child.stderr)
+            stages = list(root.glob(".0xsdlc-stage-*"))
+            self.assertEqual(len(stages), 1)
+            self.assertEqual((stages[0] / "backup").read_text(encoding="utf-8"), "original")
+            self.assertEqual(json.loads((stages[0] / "destination.json").read_text())["name"], "AGENTS.md")
+            self.assertFalse(destination.exists())
+            with patch.object(updater, "fetch", return_value="b" * 40), patch.object(updater, "configured_roots", return_value=([], [])):
+                self.assertEqual(updater.try_update(), 0)
+            self.assertEqual(updater.state.read_bytes(), marker_bytes)
+            self.assertEqual((stages[0] / "backup").read_text(encoding="utf-8"), "original")
+            blocked = subprocess.run([sys.executable, "-B", str(INSTALLER), "--agents-dir", str(root),
+                                      "--skip-provider-skills", "--force"], cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(blocked.returncode, 2)
+            self.assertIn("unfinished install recovery", blocked.stderr)
+            self.assertEqual((stages[0] / "backup").read_text(encoding="utf-8"), "original")
+
+    def test_expected_snapshot_refuses_changed_managed_file(self) -> None:
+        import runpy
+        updater = runpy.run_path(str(ROOT / "scripts" / "0xsdlc-autoupdate.py"))
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            roots = updater["destinations"](base)
+            roots[0].mkdir(parents=True)
+            managed = [[0, "AGENTS.md"]]
+            target = roots[0] / "AGENTS.md"
+            target.write_text("known", encoding="utf-8")
+            snapshot = base / "expected.json"
+            snapshot.write_text(json.dumps({"managed": managed, "fingerprint":
+                updater["install_fingerprint"](roots, managed, allow_missing=True)}))
+            target.write_text("local edit", encoding="utf-8")
+            child = subprocess.run([sys.executable, "-B", str(INSTALLER), "--force",
+                                    *map(str, updater["installer_args"](roots)), "--expect-managed-snapshot", str(snapshot)],
+                                   cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(child.returncode, 2, child.stderr)
+            self.assertIn("managed paths changed", child.stderr)
+            self.assertEqual(target.read_text(encoding="utf-8"), "local edit")
 
     def test_force_removes_stale_published_files_but_preserves_sessions(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

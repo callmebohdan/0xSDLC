@@ -3,14 +3,22 @@
 from __future__ import annotations
 
 import argparse
+import json
+import runpy
 import os
 import shutil
 import sys
 import tempfile
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 
 SOURCE = Path(__file__).resolve().parents[1]
+if str(SOURCE / "scripts") not in sys.path:
+    sys.path.insert(0, str(SOURCE / "scripts"))
+from sdlc_core.storage import lock_file
+
+INSTALL_GUARD = ".0xsdlc-install.guard"
 SKILLS_SOURCE = SOURCE / "support" / "integrations" / "portable-skills"
 CODEX_METADATA_SOURCE = SOURCE / "support" / "integrations" / "codex" / "metadata"
 SKILL_NAMES = ("0xsdlc-autopilot", "0xsdlc-agent", "0xsdlc-bootstrap")
@@ -107,7 +115,7 @@ def preflight_install(runtime: Path, skill_targets: list[tuple[str, Path, bool]]
     if missing_sources:
         raise FileNotFoundError("installer source is incomplete: " + ", ".join(missing_sources))
 
-    if _path_exists(runtime) and any(runtime.iterdir()) and not upgrade:
+    if _path_exists(runtime) and any(path.name != INSTALL_GUARD for path in runtime.iterdir()) and not upgrade:
         raise FileExistsError(f"runtime destination is not empty (use --upgrade to replace managed paths): {runtime}")
     if not upgrade:
         conflicts = [
@@ -121,6 +129,26 @@ def preflight_install(runtime: Path, skill_targets: list[tuple[str, Path, bool]]
     return roots
 
 
+@contextmanager
+def install_locks(roots: list[Path]):
+    """Serialize cooperating installer invocations sharing any destination."""
+    with ExitStack() as stack:
+        for root in sorted(roots, key=lambda path: os.path.normcase(str(path))):
+            root.mkdir(parents=True, exist_ok=True)
+            guard_path = root / INSTALL_GUARD
+            if guard_path.is_symlink() or (hasattr(guard_path, "is_junction") and guard_path.is_junction()):
+                raise ValueError(f"unsafe linked installer guard: {guard_path}")
+            guard = stack.enter_context(guard_path.open("a+b"))
+            try:
+                lock_file(guard)
+            except OSError as exc:
+                raise ValueError(f"another 0xSDLC install is using {root}; retry after it finishes") from exc
+        for root in roots:
+            if any(root.glob(".0xsdlc-stage-*")):
+                raise ValueError(f"unfinished install recovery data in {root}; inspect it before retrying")
+        yield
+
+
 def stage_copy(source: Path, destination: Path, root: Path, stage_roots: list[Path], operations: list[dict[str, Path]]) -> None:
     stage_root = Path(tempfile.mkdtemp(prefix=".0xsdlc-stage-", dir=root))
     stage_roots.append(stage_root)
@@ -129,6 +157,7 @@ def stage_copy(source: Path, destination: Path, root: Path, stage_roots: list[Pa
         shutil.copytree(source, staged, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     else:
         shutil.copy2(source, staged)
+    (stage_root / "destination.json").write_text(json.dumps({"name": destination.name}), encoding="utf-8")
     operations.append({"root": root, "destination": destination, "staged": staged, "backup": stage_root / "backup"})
 
 
@@ -217,6 +246,7 @@ def main() -> int:
         "--upgrade", "--force", dest="force", action="store_true",
         help="replace only published 0xSDLC paths and named skill folders; preserve sessions and sibling skills",
     )
+    parser.add_argument("--expect-managed-snapshot", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     target = args.agents_dir.expanduser().resolve()
     skill_targets: list[tuple[str, Path, bool]] = []
@@ -232,21 +262,33 @@ def main() -> int:
     stage_roots: list[Path] = []
     try:
         roots = preflight_install(target, skill_targets, args.force)
-        for root in roots:
-            root.mkdir(parents=True, exist_ok=True)
-        operations: list[dict[str, Path]] = []
-        for relative in PUBLISH_PATHS:
-            stage_copy(SOURCE / relative, target / relative, target, stage_roots, operations)
-        if not args.skip_provider_skills:
-            for label, skills_target, codex_metadata in skill_targets:
-                for name in SKILL_NAMES:
-                    destination = skills_target / name
-                    stage_copy(SKILLS_SOURCE / name, destination, skills_target, stage_roots, operations)
-                    if codex_metadata:
-                        metadata = CODEX_METADATA_SOURCE / name
-                        if metadata.is_dir():
-                            shutil.copytree(metadata, operations[-1]["staged"] / "agents", dirs_exist_ok=True)
-        apply_staged(operations, stage_roots)
+        with install_locks(roots):
+            def verify_snapshot() -> None:
+                if args.expect_managed_snapshot is None:
+                    return
+                if len(roots) != 5 or args.skip_codex_skills or args.skip_provider_skills:
+                    raise ValueError("managed snapshot requires all five install destinations")
+                updater = runpy.run_path(str(SOURCE / "scripts" / "0xsdlc-autoupdate.py"))
+                expectation = json.loads(args.expect_managed_snapshot.read_text(encoding="utf-8"))
+                observed = updater["install_fingerprint"](roots, expectation["managed"], allow_missing=True)
+                if not observed or observed != expectation["fingerprint"]:
+                    raise ValueError("managed paths changed before publication; refusing update")
+            verify_snapshot()
+            preflight_install(target, skill_targets, args.force)
+            operations: list[dict[str, Path]] = []
+            for relative in PUBLISH_PATHS:
+                stage_copy(SOURCE / relative, target / relative, target, stage_roots, operations)
+            if not args.skip_provider_skills:
+                for label, skills_target, codex_metadata in skill_targets:
+                    for name in SKILL_NAMES:
+                        destination = skills_target / name
+                        stage_copy(SKILLS_SOURCE / name, destination, skills_target, stage_roots, operations)
+                        if codex_metadata:
+                            metadata = CODEX_METADATA_SOURCE / name
+                            if metadata.is_dir():
+                                shutil.copytree(metadata, operations[-1]["staged"] / "agents", dirs_exist_ok=True)
+            verify_snapshot()
+            apply_staged(operations, stage_roots)
     except (FileExistsError, FileNotFoundError, OSError, ValueError) as exc:
         if not isinstance(exc, RollbackError):
             for stage_root in stage_roots:
