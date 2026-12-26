@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import hashlib
 import json
 import os
 import shutil
@@ -27,6 +28,99 @@ class UpdaterTests(unittest.TestCase):
         self.base = Path(self.temp.name).resolve()
         self.home = self.base / "home"
         self.home.mkdir()
+
+    def test_fingerprint_normalizes_text_only_and_preserves_lf_identity(self) -> None:
+        roots = U.destinations(self.home)
+        root = roots[0]
+        root.mkdir(parents=True)
+        path = root / "fixture.txt"
+        managed = [[0, "fixture.txt"]]
+        lf = b"first\nsecond\n"
+        path.write_bytes(lf)
+        expected = hashlib.sha256(b"0:fixture.txt\0.\0file\0" + hashlib.sha256(lf).digest()).hexdigest()
+        self.assertEqual(U.install_fingerprint(roots, managed), expected)
+        path.write_bytes(b"first\r\nsecond\r\n")
+        self.assertEqual(U.install_fingerprint(roots, managed), expected)
+        path.write_bytes(b"first\r\nseconD\r\n")
+        self.assertNotEqual(U.install_fingerprint(roots, managed), expected)
+        # The CR/LF pair crosses the one-MiB read boundary.
+        path.write_bytes(b"x" * (1024 * 1024 - 1) + b"\n")
+        boundary_lf = U.install_fingerprint(roots, managed)
+        path.write_bytes(b"x" * (1024 * 1024 - 1) + b"\r\n")
+        self.assertEqual(U.install_fingerprint(roots, managed), boundary_lf)
+        path.write_bytes(b"first\x00\nsecond\n")
+        binary_lf = U.install_fingerprint(roots, managed)
+        path.write_bytes(b"first\x00\r\nsecond\r\n")
+        self.assertNotEqual(U.install_fingerprint(roots, managed), binary_lf)
+        # A NUL in a later chunk forces raw hashing of the entire file.
+        binary = b"first\r\n" + b"x" * (1024 * 1024) + b"\x00"
+        path.write_bytes(binary)
+        self.assertEqual(U.file_content_digest(path), hashlib.sha256(binary).digest())
+        for content in (b"first\rsecond", b"first\nsecond", b"first\nsecond\r"):
+            path.write_bytes(content)
+            self.assertEqual(U.file_content_digest(path), hashlib.sha256(content).digest())
+        path.write_bytes(b"first\nsecond")
+        self.assertNotEqual(U.install_fingerprint(roots, managed), expected)
+
+    @unittest.skipUnless(os.name == "nt", "Windows process scanner")
+    def test_launcher_parent_only_is_excluded(self) -> None:
+        fixture = (
+            "$stamp=Get-Date;"
+            "$processes=@("
+            "[pscustomobject]@{ProcessId=10;ParentProcessId=9;Name='python.exe';"
+            "CommandLine='python.exe -B 0xsdlc-autoupdate.py run';CreationDate=$stamp},"
+            "[pscustomobject]@{ProcessId=9;ParentProcessId=8;Name='py.exe';"
+            "CommandLine='py.exe -3.14 -B 0xsdlc-autoupdate.py run';CreationDate=$stamp});"
+        )
+        self.assertEqual(U.powershell(fixture + U.PROCESS_SCAN, U_PID="10"), "idle")
+        unrelated = (
+            "$processes += [pscustomobject]@{ProcessId=11;ParentProcessId=8;Name='python.exe';"
+            "CommandLine='python.exe -B 0xSDLC.py native open';CreationDate=$stamp};"
+        )
+        self.assertEqual(U.powershell(fixture + unrelated + U.PROCESS_SCAN, U_PID="10"), "active")
+        changed_parent = "$processes[1].CommandLine='py.exe 0xSDLC.py resume';"
+        self.assertEqual(U.powershell(fixture + changed_parent + U.PROCESS_SCAN, U_PID="10"), "active")
+        ordinary_parent = (
+            "$processes[1].Name='python.exe';"
+            "$processes[1].CommandLine=$processes[0].CommandLine;"
+            "$processes[0] | Add-Member ExecutablePath 'C:\\Python\\python.exe';"
+            "$processes[1] | Add-Member ExecutablePath 'C:\\Python\\python.exe';"
+        )
+        self.assertEqual(U.powershell(fixture + ordinary_parent + U.PROCESS_SCAN, U_PID="10"), "active")
+        venv = self.base / "venv"
+        (venv / "Scripts").mkdir(parents=True)
+        (venv / "pyvenv.cfg").write_text("fixture")
+        chain = (
+            "$processes[1].ProcessId=8;"
+            "$processes[0] | Add-Member ExecutablePath 'C:\\Python\\python.exe';"
+            "$processes += [pscustomobject]@{ProcessId=9;ParentProcessId=8;Name='python.exe';"
+            "ExecutablePath=$env:U_VENV;CommandLine=$processes[0].CommandLine;CreationDate=$stamp};"
+        )
+        # The known py -> venv redirector -> real interpreter chain is idle.
+        self.assertEqual(U.powershell(fixture + chain + U.PROCESS_SCAN, U_PID="10",
+                                      U_VENV=str(venv / "Scripts" / "python.exe")), "idle")
+        self.assertEqual(U.powershell(fixture + chain + unrelated + U.PROCESS_SCAN, U_PID="10",
+                                      U_VENV=str(venv / "Scripts" / "python.exe")), "active")
+
+    def test_lf_persisted_snapshot_accepts_crlf_only_change(self) -> None:
+        roots = U.destinations(self.home)
+        roots[0].mkdir(parents=True)
+        path = roots[0] / "AGENTS.md"
+        managed = [[0, "AGENTS.md"]]
+        lf = b"one\ntwo\n"
+        prior = hashlib.sha256(b"0:AGENTS.md\0.\0file\0" + hashlib.sha256(lf).digest()).hexdigest()
+        snapshot = self.base / "snapshot.json"
+        snapshot.write_text(json.dumps({"managed": managed, "fingerprint": prior}), encoding="utf-8")
+        path.write_bytes(b"one\r\ntwO\r\n")
+        command = [sys.executable, "-B", str(ROOT / "scripts" / "install.py"), "--force",
+                   *map(str, U.installer_args(roots)), "--expect-managed-snapshot", str(snapshot)]
+        refused = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(refused.returncode, 2, refused.stderr)
+        self.assertEqual(path.read_bytes(), b"one\r\ntwO\r\n")
+        path.write_bytes(b"one\r\ntwo\r\n")
+        accepted = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        self.assertEqual(path.read_bytes(), (ROOT / "AGENTS.md").read_bytes())
 
     def test_idle_detection_stale_pause_active_running_and_lock(self) -> None:
         root = self.base / "sessions"
@@ -136,6 +230,12 @@ class UpdaterTests(unittest.TestCase):
             self.assertEqual(custom.read_text(), "preserve")
             custom.unlink()
             custom.parent.rmdir()
+            crlf_source = self.base / "crlf"
+            subprocess.run(["git", "-c", "core.autocrlf=true", "clone", str(source), str(crlf_source)],
+                           capture_output=True, check=True)
+            self.assertIn(b"\r\n", (crlf_source / "scripts" / "install.py").read_bytes())
+            subprocess.run([sys.executable, "-B", str(crlf_source / "scripts" / "install.py"), "--force",
+                            *map(str, U.installer_args(updater.roots))], cwd=crlf_source, check=True)
             self.assertEqual(updater.try_update(), 0)
             state = updater.read_state()
             self.assertEqual(state["commit"], first)
@@ -157,7 +257,9 @@ class UpdaterTests(unittest.TestCase):
             self.assertEqual(updater.try_update(), 0)
             self.assertEqual(updater.read_state(), state)
             self.assertEqual(installed.read_text(encoding="utf-8"), "local customization")
-            installed.write_bytes(prior)
+            # A later deliberate manual install of the recorded revision uses CRLF too.
+            subprocess.run([sys.executable, "-B", str(crlf_source / "scripts" / "install.py"), "--force",
+                            *map(str, U.installer_args(updater.roots))], cwd=crlf_source, check=True)
             self.assertEqual(updater.try_update(), 0)
             self.assertEqual(updater.read_state()["commit"], latest)
             self.assertEqual(marker.read_text(encoding="utf-8"), "keep")
