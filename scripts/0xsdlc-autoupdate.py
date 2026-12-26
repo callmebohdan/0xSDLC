@@ -158,6 +158,26 @@ def validate_manifest(managed: list[list[Any]]) -> None:
             raise ValueError("unsafe managed install path")
 
 
+def file_content_digest(path: Path) -> bytes:
+    """Hash LF-normalized text; preserve raw bytes for files containing NUL."""
+    raw = hashlib.sha256()
+    text = hashlib.sha256()
+    binary = False
+    trailing_cr = b""
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            raw.update(chunk)
+            binary = binary or b"\0" in chunk
+            if not binary:
+                chunk = trailing_cr + chunk
+                trailing_cr = b"\r" if chunk.endswith(b"\r") else b""
+                if trailing_cr:
+                    chunk = chunk[:-1]
+                text.update(chunk.replace(b"\r\n", b"\n"))
+    text.update(trailing_cr)
+    return raw.digest() if binary else text.digest()
+
+
 def install_fingerprint(roots: list[Path], managed: list[list[Any]], *, allow_missing: bool = False) -> str | None:
     validate_manifest(managed)
     digest = hashlib.sha256()
@@ -182,11 +202,7 @@ def install_fingerprint(roots: list[Path], managed: list[list[Any]], *, allow_mi
             digest.update(str(relative.as_posix()).encode("utf-8") + b"\0")
             if path.is_file():
                 digest.update(b"file\0")
-                file_digest = hashlib.sha256()
-                with path.open("rb") as handle:
-                    for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-                        file_digest.update(chunk)
-                digest.update(file_digest.digest())
+                digest.update(file_content_digest(path))
             elif path.is_dir():
                 digest.update(b"dir\0")
             else:
@@ -194,13 +210,39 @@ def install_fingerprint(roots: list[Path], managed: list[list[Any]], *, allow_mi
     return digest.hexdigest()
 
 
+# A py launcher can forward through a venv redirector. Exclude at most those
+# two verified ancestors, and never an ordinary Python process with matching args.
+PROCESS_SCAN = (
+    "$own=$processes | Where-Object {$_.ProcessId -eq [int]$env:U_PID};"
+    "$launchers=@();"
+    "$pythonName='^(python(?:[0-9.]+)?w?|py)(\\.exe)?$';"
+    "function Tail($command){return ($command -replace '^\\s*(?:\"[^\"]+\"|\\S+)\\s*','')};"
+    "function LauncherKind($p,$child){"
+    "if(!$p -or !$child -or !$p.CreationDate -or !$child.CreationDate -or $p.CreationDate -gt $child.CreationDate){return ''};"
+    "$argsTail=Tail $p.CommandLine;"
+    "if($p.Name -match '^py(\\.exe)?$'){"
+    "$argsTail=$argsTail -replace '^-(?:[23](?:\\.[0-9]+)?(?:-[0-9]+)?|V:[^ ]+)\\s+','';"
+    "if($argsTail -and $argsTail -ceq (Tail $child.CommandLine)){return 'py'};return ''};"
+    "if($p.Name -notmatch $pythonName -or !$p.ExecutablePath -or !$child.ExecutablePath -or "
+    "$p.ExecutablePath -eq $child.ExecutablePath -or $p.ExecutablePath -notmatch '[\\\\/]Scripts[\\\\/]python(?:[0-9.]+)?w?\\.exe$' "
+    "-or !$argsTail -or $argsTail -cne (Tail $child.CommandLine)){return ''};"
+    "$venv=Split-Path -Parent (Split-Path -Parent $p.ExecutablePath);"
+    "if(Test-Path -LiteralPath (Join-Path $venv 'pyvenv.cfg') -PathType Leaf){return 'venv'};return ''};"
+    "$parent=$processes | Where-Object {$_.ProcessId -eq $own.ParentProcessId};"
+    "$kind=LauncherKind $parent $own;"
+    "if($kind){$launchers+= $parent.ProcessId};"
+    "if($kind -eq 'venv'){"
+    "$grand=$processes | Where-Object {$_.ProcessId -eq $parent.ParentProcessId};"
+    "if((LauncherKind $grand $parent) -eq 'py'){$launchers+= $grand.ProcessId}};"
+    "$p=$processes | Where-Object { $_.ProcessId -ne [int]$env:U_PID -and "
+    "$_.ProcessId -notin $launchers -and $_.Name -match $pythonName "
+    "-and $_.CommandLine -match '(?i)(0xsdlc\\.py|install\\.py|0xsdlc-autoupdate\\.py|[\\\\/]updater\\.py)' };"
+    "if($p){'active'}else{'idle'}"
+)
+
 def active_processes() -> bool:
-    result = powershell(
-        "$p=Get-CimInstance Win32_Process | Where-Object { "
-        "$_.ProcessId -ne [int]$env:U_PID -and $_.Name -match '^(python(?:[0-9.]+)?w?|py)(\\.exe)?$' "
-        "-and $_.CommandLine -match '(?i)(0xsdlc\\.py|install\\.py|0xsdlc-autoupdate\\.py|[\\\\/]updater\\.py)' }; "
-        "if($p){'active'}else{'idle'}", U_PID=str(os.getpid()))
-    return result != "idle"
+    return powershell("$processes=Get-CimInstance Win32_Process;" + PROCESS_SCAN,
+                      U_PID=str(os.getpid())) != "idle"
 
 
 def session_busy(root: Path, now: float, deadline: float | None = None) -> bool:
