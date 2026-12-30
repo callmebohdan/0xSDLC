@@ -16,11 +16,15 @@ def utc_now() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat()
 
 
-def write_text(path: Path, content: str, *, backup: bool = False) -> None:
+def write_text(path: Path, content: str, *, backup: bool = False, preserve: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
-        temporary.write_text(content.rstrip() + "\n", encoding="utf-8")
+        if preserve:
+            with temporary.open("w", encoding="utf-8", newline="") as stream:
+                stream.write(content)
+        else:
+            temporary.write_text(content.rstrip() + "\n", encoding="utf-8")
         if backup and path.exists():
             backup_path = path.with_suffix(path.suffix + ".bak")
             backup_path.write_bytes(path.read_bytes())

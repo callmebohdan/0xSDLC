@@ -96,9 +96,8 @@ def now_id(request: str, title: str | None = None) -> str:
 
 def render_template(path: Path, values: dict[str, str]) -> str:
     content = path.read_text(encoding="utf-8")
-    for key, value in values.items():
-        content = content.replace("{{" + key + "}}", value)
-    return content
+    pattern = re.compile(r"\{\{(" + "|".join(map(re.escape, values)) + r")\}\}")
+    return pattern.sub(lambda match: values[match.group(1)], content)
 
 
 def create_task(args: argparse.Namespace) -> tuple[Path, Path, dict[str, Any], str]:
@@ -163,7 +162,7 @@ def create_task(args: argparse.Namespace) -> tuple[Path, Path, dict[str, Any], s
             "at": utc_now(),
             "reason": "CLI requested focused maintainability review",
         })
-    write_text(task_dir / "brief.md", render_template(library_path("templates/brief.md"), {"task_id": task_id, "request": args.request, "mode": mode}))
+    write_text(task_dir / "brief.md", render_template(library_path("templates/brief.md"), {"task_id": task_id, "request": args.request, "mode": mode}), preserve=True)
     profile = project_profile(workspace)
     write_json(task_dir / "project-profile.json", profile)
     if profile["agents"]["status"] != "ready":

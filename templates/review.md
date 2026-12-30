@@ -14,6 +14,8 @@ assumptions: []
 
 ## Review scope
 
+- Context source (fresh chat/process and packet path, or limitation):
+
 - Diff/commit reviewed:
 - Files inspected:
 - Artifacts inspected:

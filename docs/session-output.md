@@ -39,6 +39,8 @@ python scripts/0xSDLC.py native close "<task-directory>" <attempt-id> --outcome 
 
 Open each phase before working on it. Read the returned prompt and write the phase report to the returned artifact path before closing it. `close` validates the artifact and supports `succeeded`, `failed`, `blocked`, and `needs-review`. A verification phase succeeds only with `status: verified`. Use `autopilot --native --phase <phase>` for a standalone, authorized phase. `resume --approve` and `resume --resolve-review` record explicit human decisions. Native test or review findings that need repair stop at `needs-review` for human resolution.
 
+For review, start a fresh chat or model context with the review phase packet, `brief.md`, `spec.md`, the current diff, test evidence, and project instructions. Do not pass the implementer's conversation. Record the context source and any isolation limit in `review.md`; the recorder cannot prove which host context was used. If a review closes with under one second of recorded time, `route.json` gets a `review-duration-warning` event and the CLI prints a warning. The review decision remains unchanged. This detects a suspicious recording boundary, not work done before the phase opened.
+
 Close on the same host and clock epoch. If the phase was abandoned or its clock is unavailable, run `native interrupt "<task-directory>" <attempt-id>` before retrying. The interruption records recovery time separately and leaves the actual finish and elapsed time unknown. Native attempts store unavailable adapter and provider metrics as `null`.
 
 ## Captured native command evidence

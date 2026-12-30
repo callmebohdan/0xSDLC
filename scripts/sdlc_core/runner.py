@@ -115,6 +115,11 @@ def finish_attempt(task_dir: Path, workspace: Path, route: dict[str, Any], phase
     state = route["phase_states"][phase]
     attempt = state["attempt_history"][-1]
     close_attempt(attempt, workspace, status, utc_now())
+    if phase == "review" and attempt["duration_ms"] is not None and attempt["duration_ms"] < 1000:
+        duration_ms = attempt["duration_ms"]
+        warning = f"review recorded under one second ({duration_ms} ms); confirm the review began after its phase opened"
+        route.setdefault("events", []).append({"event": "review-duration-warning", "at": utc_now(), "reason": warning, "duration_ms": duration_ms})
+        print(f"Warning: {warning}", file=os.sys.stderr)
     sync_metrics(task_dir, route)
     transition(task_dir / "route.json", route, phase, status, persist=persist, finished_at=attempt["finished_at"], **details)
 

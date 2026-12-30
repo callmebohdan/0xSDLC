@@ -89,6 +89,36 @@ class SessionNameReproduction(unittest.TestCase):
             self.assertIn(bootstrap.name, run("status"))
             run("bootstrap", "--adopt", bootstrap.name, "--title", "cannot rename", code=2)
 
+    def test_brief_preserves_multiline_request_with_template_literals(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory).resolve()
+            request = 'Збережи порядок.\nLiteral {{mode}} and {{task_id}}; \"quoted\" text.\nДругий рядок.'
+            result = subprocess.run(
+                [sys.executable, str(CLI), "autopilot", request, "--native", "--phase", "specify"],
+                cwd=workspace, capture_output=True, text=True, encoding="utf-8", timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            task = next((workspace / ".agents" / "0xSDLC" / "sessions").iterdir())
+            brief = (task / "brief.md").read_text(encoding="utf-8")
+            original = brief.split("## Original request\n\n", 1)[1].split("\n\n## Desired outcome", 1)[0]
+            self.assertEqual(original, request)
+            self.assertEqual(json.loads((task / "route.json").read_text(encoding="utf-8"))["request"], request)
+
+    def test_brief_preserves_mixed_line_endings_and_trailing_spaces(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory).resolve()
+            request = "first\r\nsecond\nthird\rfourth  "
+            result = subprocess.run(
+                [sys.executable, str(CLI), "autopilot", request, "--native", "--phase", "specify"],
+                cwd=workspace, capture_output=True, text=True, encoding="utf-8", timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            task = next((workspace / ".agents" / "0xSDLC" / "sessions").iterdir())
+            brief = (task / "brief.md").read_bytes().decode("utf-8")
+            original = brief.split("## Original request\n\n", 1)[1].split("\n\n## Desired outcome", 1)[0]
+            self.assertEqual(original, request)
+            self.assertEqual(json.loads((task / "route.json").read_text(encoding="utf-8"))["request"], request)
+
     def test_generated_names_discard_links_and_keep_meaningful_language(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)

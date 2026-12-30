@@ -47,7 +47,7 @@ The decision and its source/reason are stored in `route.json.routing_decision`. 
 ## Task state
 
 1. Resolve the session root through `--sessions-root`, `0XSDLC_SESSIONS_ROOT`, then `<project-root>/.agents/0xSDLC/sessions`. Keep runtime evidence Git-ignored. The runner checks create and atomic replace before execution. See [session output](../docs/session-output.md).
-2. Persist the verbatim request in `brief.md` and route, rationale, phase state, approvals, attempts, and events in `route.json` before any adapter call.
+2. Pass the user's complete original message to the CLI without paraphrasing or dropping details; a short title belongs in `--title`, not in place of the request. If the original message is unavailable, stop and obtain it rather than reconstructing it from memory. Persist that verbatim request in `brief.md` and route, rationale, phase state, approvals, attempts, and events in `route.json` before any adapter call.
 3. Each phase writes the requested Markdown artifact with `task_id`, `phase`, and controlled `status` front matter. A missing or invalid artifact blocks the route.
 4. State transitions are recorded atomically. Phase states are `pending`, `running`, `succeeded`, `failed`, `blocked`, `needs-approval`, `needs-review`, and `skipped`.
 5. Resume from the same directory. Do not recreate or overwrite prior artifacts to make a route appear clean.
@@ -62,6 +62,7 @@ Route schema `0.6` and artifact schema `0.4` are current. Existing route `0.2`-`
 - A phase reports `blocked` when required inputs or safe execution are unavailable. `needs-review` means a human decision or review resolution is required. `needs-approval` is reserved for the explicit approval gate. Autopilot stops in each case; these statuses are not interchangeable.
 - For high-risk or explicitly gated work, stop after plan/design. A human approval states scope and constraints; silence is not approval.
 - Test proves behavior at a chosen level. Review independently searches for defects and weak evidence. Verify maps each required acceptance criterion to current evidence; neither test nor review alone is final verification.
+- In native chat, open review in a fresh model context using its phase packet, brief, spec, current diff, test evidence, and project instructions. Do not pass the implementer's conversation into review. Record the context source and any isolation limit; the native recorder cannot prove host-level context separation.
 - Verification records criterion results and user acceptance separately. Required acceptance remains pending until an explicit human response covers the implementation and scope. Objective tasks with sufficient proof can use `not-required`. A failed reference comparison or unmet criterion prevents verification even when automated checks pass.
 - Audit, design, or plan evidence may add a safer `design` or `approval` phase. Every accepted route change records its source and reason; agents may not dynamically remove a required gate.
 - Full execution owns an exclusive task lock. Resume marks any orphaned `running` phase as interrupted, preserves that event, and retries only through a valid state transition.

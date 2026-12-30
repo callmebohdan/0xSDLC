@@ -53,6 +53,14 @@ assumptions: []
 | --- | --- | --- | --- | --- |
 | AC-1 | | | | |
 
+## Existing behavior to preserve when rewriting
+
+<!-- One row per user-visible behavior of each existing function or screen being rewritten. Link every preserved behavior to an acceptance criterion above. Use "not applicable" only when no existing target is rewritten. -->
+
+| Target | Current visible behavior and evidence | Requested change | Behavior to preserve | Acceptance criterion |
+| --- | --- | --- | --- | --- |
+| | | | | |
+
 ## Reference requirements and acceptance, when applicable
 
 - Reference revision and relevant states / viewports:
