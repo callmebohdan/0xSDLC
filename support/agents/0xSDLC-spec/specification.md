@@ -28,6 +28,7 @@ Do not let an existing implementation silently define the desired behavior when 
 5. Turn each important requirement into acceptance criteria using Given/When/Then or another observable format.
 6. Add boundary values, malformed input, duplicate requests, retries, concurrency, partial failure, time zones, locale, and permission cases when relevant.
 7. State invariants that must remain true before and after the change.
+   For each existing function or screen being rewritten, inspect its current user-visible behavior. Record the observed behavior and its source, what the request changes, what must stay, and an acceptance check for each preserved behavior. If the target or its baseline is discovered during audit, update the spec before implementation. Mark unknown behavior or missing checks as a decision, not implicit permission to change it.
 8. Record assumptions and unresolved product decisions separately.
 9. Define a precise definition of done tied to evidence.
 
@@ -64,6 +65,7 @@ Write `spec.md` using `templates/spec.md`. The next agent must be able to plan f
 - [ ] Acceptance criteria are independently testable.
 - [ ] Non-functional requirements have measures or explicit decisions.
 - [ ] Invariants, edge cases, non-goals, and definition of done are present.
+- [ ] Each rewritten function or screen has observed behavior and preservation checks, or an explicit unresolved decision.
 
 ## Quality bar and failure handling
 

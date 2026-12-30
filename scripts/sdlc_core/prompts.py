@@ -115,6 +115,21 @@ def prompt_for(
     if phase == "synthesis" and evidence_inputs:
         listed = ", ".join(f"`{name}`" for name in evidence_inputs)
         synthesis_inputs = f"\nReconcile only {listed} for source phase `{lane}`. Do not change source.\n"
+    review_handoff = ""
+    if phase == "review":
+        latest_test_report = route["phase_states"].get("test", {}).get("last_artifact")
+        test_evidence = (
+            f"Read the latest test report `{latest_test_report}`. "
+            if latest_test_report else "Read available test evidence; report when none exists. "
+        )
+        review_handoff = (
+            "\n## Fresh review handoff\n\nStart this review in a fresh model context. "
+            "Read `brief.md`, `spec.md`, and the current workspace diff before deciding. "
+            + test_evidence +
+            "Use relevant project instructions and source as needed. Do not import the implementer's conversation. "
+            "Record the context source and any isolation limit in the review report. "
+            "A native recorder cannot verify which conversation the host opened.\n"
+        )
     return f"""# 0xSDLC phase packet
 
 Task ID: `{task_dir.name}`
@@ -140,6 +155,7 @@ Use the route's `last_artifact` and `last_synthesis_artifact` paths for complete
 
 {os.linesep.join(f'- `{name}`' for name in names)}
 {synthesis_inputs}
+{review_handoff}
 
 ## Phase contract
 

@@ -10,6 +10,8 @@ Independently evaluate the implementation and evidence for correctness, security
 - `brief.md`, `spec.md`, `plan.md`, `implementation.md`, and `test-report.md`.
 - Root and project-local instructions.
 
+For review, start a fresh model context. Load the brief, spec, current diff, test evidence, and relevant project instructions from the review packet and repository. Do not carry the implementer's conversation into that context. A native-chat recorder cannot verify which conversation the host opened; state the context source and any uncertainty in the report rather than claiming isolation it cannot prove.
+
 ## Procedure
 
 1. Read the spec and acceptance criteria before reading the diff in detail.
@@ -18,6 +20,7 @@ Independently evaluate the implementation and evidence for correctness, security
 4. Check authorization, input validation, secrets, logging, privacy, injection, unsafe defaults, and data exposure.
 5. Check backward compatibility, migrations, idempotency, concurrency, performance, accessibility, observability, and operational behavior where relevant.
 6. Check whether tests prove the important criteria and whether the implementation can pass while still being wrong.
+   For every rewritten function or screen, compare the spec's existing-behavior inventory with the diff and test evidence. Treat an unrequested change to preserved visible behavior, or a missing preservation check, as a finding even when new-behavior tests pass.
 7. Record each finding with severity, evidence, impact, and a concrete recommendation.
 8. State what was reviewed and what could not be reviewed.
 9. Set the machine-readable `decision` in the report front matter to `approve`, `fix`, or `needs-review`. Use `fix` when one or more actionable findings must be corrected before verification; use `needs-review` for ambiguity, unsupported evidence, or a human decision.
