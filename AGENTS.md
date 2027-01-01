@@ -40,3 +40,12 @@ Maintain 0xSDLC as a lightweight, model-neutral, spec-driven coding harness. Opt
 ## Output style
 
 Use concise Markdown. Prefer tables and checklists over prose. Every claim about correctness must point to evidence: a command, file, test, or explicit human decision.
+
+## Pull-request publishing preferences
+
+- Omit manually added AI/provider attribution footers and promotional links from PR titles and descriptions unless explicitly requested.
+- Prefer creating PRs through the intended human account using an authenticated GitHub CLI or browser session, avoiding the GitHub-generated "with ChatGPT Codex Connector" label.
+- That label is GitHub app provenance and cannot be removed by editing the PR description. If publishing through the intended account is unavailable, explain the limitation and prepare the PR text. Use connector publishing only after the user explicitly accepts the label.
+- Before publishing, read repository GitHub authentication guidance if present and verify `gh auth status --hostname github.com` and `gh api user --jq .login` in the same execution context. Confirm the active login matches the intended publishing account; ask if the intended account is unclear.
+- On authentication failure, distinguish invalid credentials, environment overrides, configuration/credential-store differences, and network policy. Never expose tokens. Do not treat browser approval alone as successful login.
+- If agent policy blocks `api.github.com`, stop restarting device login there. Have the user complete login and identity checks in a normal terminal. Keep agent publishing unverified until its own API identity check succeeds.

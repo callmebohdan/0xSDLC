@@ -6,10 +6,10 @@
 - A repository to inspect. `init` checks whether root `AGENTS.md` is missing or lacks guidance reflected in repository build, test, CI, and style evidence; it prepares a task-local draft for review before adoption.
 - An installed provider CLI only if `--execute` will be used.
 
-On Windows, use a fresh terminal after changing PATH. If PATH is not refreshed, call the interpreter directly, for example:
+On Windows, use a fresh terminal after changing PATH. If PATH is not refreshed, use the Python launcher if installed, or call your own interpreter by its absolute path:
 
 ```powershell
-& 'C:\Users\bohan\AppData\Local\Programs\Python\Python314\python.exe' scripts\validate_harness.py
+py -3 scripts\validate_harness.py
 ```
 
 ## Publish the global contract library
