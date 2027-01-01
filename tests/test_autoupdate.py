@@ -29,6 +29,20 @@ class UpdaterTests(unittest.TestCase):
         self.home = self.base / "home"
         self.home.mkdir()
 
+    def test_manifest_tracks_native_codex_absence_without_cursor_publication(self) -> None:
+        managed = U.installer_manifest(ROOT)
+        self.assertIn([1, "0xsdlc-agent"], managed)
+        self.assertIn([2, "0xsdlc-agent"], managed)
+        self.assertIn([4, "0xsdlc-agent"], managed)
+        self.assertNotIn([3, "0xsdlc-agent"], managed)
+        roots = U.destinations(self.home)
+        empty = U.install_fingerprint(roots, managed, allow_missing=True)
+        self.assertIsNotNone(empty)
+        duplicate = roots[1] / "0xsdlc-agent" / "SKILL.md"
+        duplicate.parent.mkdir(parents=True)
+        duplicate.write_text("duplicate", encoding="utf-8")
+        self.assertNotEqual(U.install_fingerprint(roots, managed, allow_missing=True), empty)
+
     def test_fingerprint_normalizes_text_only_and_preserves_lf_identity(self) -> None:
         roots = U.destinations(self.home)
         root = roots[0]
@@ -206,7 +220,7 @@ class UpdaterTests(unittest.TestCase):
             ' p.add_argument("--"+flag,type=pathlib.Path,required=True)\n'
             'a=p.parse_args(); target=a.agents_dir/"scripts";target.mkdir(parents=True,exist_ok=True)\n'
             'shutil.copytree(pathlib.Path(__file__).parent,target,dirs_exist_ok=True,ignore=shutil.ignore_patterns("__pycache__","*.pyc"))\n'
-            'for root in (a.codex_skills_dir,a.claude_skills_dir,a.cursor_skills_dir,a.portable_skills_dir):\n'
+            'for root in (a.claude_skills_dir,a.portable_skills_dir):\n'
             ' d=root/"0xsdlc-agent";d.mkdir(parents=True,exist_ok=True);(d/"SKILL.md").write_text("fixture")\n',
             encoding="utf-8")
         (scripts / "validate_harness.py").write_text("print('fixture validated')\n", encoding="utf-8")
@@ -239,7 +253,8 @@ class UpdaterTests(unittest.TestCase):
             self.assertEqual(updater.try_update(), 0)
             state = updater.read_state()
             self.assertEqual(state["commit"], first)
-            self.assertEqual(U.install_fingerprint(updater.roots, state["managed"]), state["fingerprint"])
+            self.assertEqual(U.install_fingerprint(updater.roots, state["managed"], allow_missing=True),
+                             state["fingerprint"])
             installed = updater.roots[0] / "scripts" / "validate_harness.py"
             prior = installed.read_bytes()
             marker = updater.roots[0] / "sessions" / "keep.txt"

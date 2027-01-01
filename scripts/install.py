@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import runpy
 import os
@@ -22,6 +23,13 @@ INSTALL_GUARD = ".0xsdlc-install.guard"
 SKILLS_SOURCE = SOURCE / "support" / "integrations" / "portable-skills"
 CODEX_METADATA_SOURCE = SOURCE / "support" / "integrations" / "codex" / "metadata"
 SKILL_NAMES = ("0xsdlc-autopilot", "0xsdlc-agent", "0xsdlc-bootstrap")
+MANAGED_MARKER = ".0xsdlc-managed.json"
+# Four-location installs predating managed markers. Unknown versions are preserved.
+LEGACY_SKILL_HASHES = {
+    "0xsdlc-autopilot": {"90f5ab3de144f681d8b2abac2f193f9277235670b4ca78315951228b1c34786a"},
+    "0xsdlc-agent": {"23f84c41b9d57d4250f1301dfa957b5ef25758d04aa7e3b12540ac1d5f301ac3"},
+    "0xsdlc-bootstrap": {"9d8a81268be223138772d935c93f761d66fbb2c2f817adc3637a50c96af7a6f5"},
+}
 PUBLISH_PATHS = [
     "AGENTS.md",
     "README.md",
@@ -90,6 +98,56 @@ def _path_exists(path: Path) -> bool:
     return path.exists() or path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction())
 
 
+def file_hash(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def verify_managed_skill(path: Path, name: str, codex_metadata: bool,
+                         legacy_without_metadata: bool = False) -> None:
+    """Refuse to replace a wrapper with unknown content or local edits."""
+    if not _path_exists(path):
+        return
+    if path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()) or not path.is_dir():
+        raise ValueError(f"unverified 0xSDLC skill path; preserved: {path}")
+    entries = list(path.rglob("*"))
+    if any(item.is_symlink() or (hasattr(item, "is_junction") and item.is_junction()) for item in entries):
+        raise ValueError(f"linked content in 0xSDLC skill; preserved: {path}")
+    files = {item.relative_to(path).as_posix(): item for item in entries if item.is_file()}
+    directories = {item.relative_to(path).as_posix() for item in entries if item.is_dir()}
+    allowed = {"SKILL.md"}
+    if codex_metadata:
+        allowed.add("agents/openai.yaml")
+    marker = files.pop(MANAGED_MARKER, None)
+    if marker is None and legacy_without_metadata:
+        allowed = {"SKILL.md"}
+    allowed_dirs = {"agents"} if "agents/openai.yaml" in allowed else set()
+    if (set(files) != allowed or directories != allowed_dirs
+            or any(not item.is_file() and not item.is_dir() for item in entries)):
+        raise ValueError(f"unknown files in 0xSDLC skill; preserved: {path}")
+    if marker is not None:
+        try:
+            record = json.loads(marker.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"invalid managed marker; preserved: {path}") from exc
+        if record != {"schema": 1, "files": {relative: file_hash(item) for relative, item in files.items()}}:
+            raise ValueError(f"modified 0xSDLC skill; preserved: {path}")
+    else:
+        allowed_hashes = LEGACY_SKILL_HASHES[name] | {file_hash(SKILLS_SOURCE / name / "SKILL.md")}
+        if file_hash(files["SKILL.md"]) not in allowed_hashes:
+            raise ValueError(f"unverified legacy 0xSDLC skill; preserved: {path}")
+        if codex_metadata and not legacy_without_metadata:
+            metadata = CODEX_METADATA_SOURCE / name / "openai.yaml"
+            if file_hash(files["agents/openai.yaml"]) != file_hash(metadata):
+                raise ValueError(f"modified Codex metadata; preserved: {path}")
+
+
+def write_managed_marker(staged: Path) -> None:
+    files = {item.relative_to(staged).as_posix(): file_hash(item)
+             for item in staged.rglob("*") if item.is_file()}
+    (staged / MANAGED_MARKER).write_text(
+        json.dumps({"schema": 1, "files": files}, sort_keys=True) + "\n", encoding="utf-8")
+
+
 def preflight_install(runtime: Path, skill_targets: list[tuple[str, Path, bool]], upgrade: bool) -> list[Path]:
     """Check all collisions and sources before changing any published destination."""
     roots = [runtime, *(target for _, target, _ in skill_targets)]
@@ -112,6 +170,11 @@ def preflight_install(runtime: Path, skill_targets: list[tuple[str, Path, bool]]
         for name in SKILL_NAMES
         if not (SKILLS_SOURCE / name).is_dir()
     )
+    missing_sources.extend(
+        f"support/integrations/codex/metadata/{name}/openai.yaml"
+        for name in SKILL_NAMES
+        if not (CODEX_METADATA_SOURCE / name / "openai.yaml").is_file()
+    )
     if missing_sources:
         raise FileNotFoundError("installer source is incomplete: " + ", ".join(missing_sources))
 
@@ -126,6 +189,13 @@ def preflight_install(runtime: Path, skill_targets: list[tuple[str, Path, bool]]
         ]
         if conflicts:
             raise FileExistsError("0xSDLC skill paths already exist (use --upgrade to replace them): " + ", ".join(str(path) for path in conflicts))
+    else:
+        for label, target, codex_metadata in skill_targets:
+            if label == "Cursor":
+                continue  # Unverified Cursor folders are preserved, never published.
+            for name in SKILL_NAMES:
+                verify_managed_skill(target / name, name, codex_metadata,
+                                     legacy_without_metadata=label == "portable")
     return roots
 
 
@@ -161,6 +231,13 @@ def stage_copy(source: Path, destination: Path, root: Path, stage_roots: list[Pa
     operations.append({"root": root, "destination": destination, "staged": staged, "backup": stage_root / "backup"})
 
 
+def stage_retire(destination: Path, root: Path, stage_roots: list[Path], operations: list[dict[str, Path | None]]) -> None:
+    stage_root = Path(tempfile.mkdtemp(prefix=".0xsdlc-stage-", dir=root))
+    stage_roots.append(stage_root)
+    (stage_root / "destination.json").write_text(json.dumps({"name": destination.name}), encoding="utf-8")
+    operations.append({"root": root, "destination": destination, "staged": None, "backup": stage_root / "backup"})
+
+
 class RollbackError(OSError):
     """An install rollback failed; staging directories contain recovery data."""
 
@@ -177,7 +254,8 @@ def apply_staged(operations: list[dict[str, Path]], stage_roots: list[Path]) -> 
             if had_destination:
                 os.replace(destination, backup)
             try:
-                os.replace(operation["staged"], destination)
+                if operation["staged"] is not None:
+                    os.replace(operation["staged"], destination)
             except OSError:
                 if had_destination:
                     try:
@@ -223,7 +301,7 @@ def main() -> int:
     parser.add_argument(
         "--skills-dir",
         type=Path,
-        help="deprecated alias for --codex-skills-dir",
+        help="deprecated alias for the legacy Codex skill retirement directory",
     )
     parser.add_argument("--codex-skills-dir", type=Path, default=default_codex_skills())
     parser.add_argument("--claude-skills-dir", type=Path, default=default_claude_skills())
@@ -239,7 +317,7 @@ def main() -> int:
     parser.add_argument(
         "--skip-codex-skills",
         action="store_true",
-        help="publish only the 0xSDLC runtime contracts",
+        help="deprecated; use --skip-provider-skills for a contracts-only install",
     )
     parser.add_argument("--skip-provider-skills", action="store_true", help="publish contracts only; install no skill wrappers")
     parser.add_argument(
@@ -248,6 +326,8 @@ def main() -> int:
     )
     parser.add_argument("--expect-managed-snapshot", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.skip_codex_skills:
+        parser.error("--skip-codex-skills is incompatible with shared Codex skills; use --skip-provider-skills")
     target = args.agents_dir.expanduser().resolve()
     skill_targets: list[tuple[str, Path, bool]] = []
     if not args.skip_provider_skills:
@@ -255,14 +335,18 @@ def main() -> int:
         skill_targets = [
             ("Claude Code", args.claude_skills_dir.expanduser().resolve(), False),
             ("Cursor", args.cursor_skills_dir.expanduser().resolve(), False),
-            ("portable", args.portable_skills_dir.expanduser().resolve(), False),
+            ("portable", args.portable_skills_dir.expanduser().resolve(), True),
         ]
         if not args.skip_codex_skills:
             skill_targets.insert(0, ("Codex", codex_target, True))
     stage_roots: list[Path] = []
     try:
         roots = preflight_install(target, skill_targets, args.force)
-        with install_locks(roots):
+        # Legacy native roots are locked only when already present; fresh
+        # installs do not create Codex or Cursor skill directories.
+        lock_roots = [root for index, root in enumerate(roots)
+                      if index in (0, 2, 4) or root.exists()]
+        with install_locks(lock_roots):
             def verify_snapshot() -> None:
                 if args.expect_managed_snapshot is None:
                     return
@@ -282,11 +366,29 @@ def main() -> int:
                 for label, skills_target, codex_metadata in skill_targets:
                     for name in SKILL_NAMES:
                         destination = skills_target / name
-                        stage_copy(SKILLS_SOURCE / name, destination, skills_target, stage_roots, operations)
-                        if codex_metadata:
-                            metadata = CODEX_METADATA_SOURCE / name
-                            if metadata.is_dir():
-                                shutil.copytree(metadata, operations[-1]["staged"] / "agents", dirs_exist_ok=True)
+                        if label in ("portable", "Claude Code"):
+                            stage_copy(SKILLS_SOURCE / name, destination, skills_target, stage_roots, operations)
+                            if label == "portable":
+                                shutil.copytree(CODEX_METADATA_SOURCE / name, operations[-1]["staged"] / "agents")
+                            write_managed_marker(operations[-1]["staged"])
+                        elif label == "Codex" and _path_exists(destination):
+                            stage_retire(destination, skills_target, stage_roots, operations)
+                        elif label == "Cursor" and _path_exists(destination):
+                            try:
+                                verify_managed_skill(destination, name, False)
+                            except ValueError:
+                                print(f"Preserved unverified Cursor skill: {destination}", file=sys.stderr)
+                            else:
+                                stage_retire(destination, skills_target, stage_roots, operations)
+            for label, skills_target, codex_metadata in skill_targets:
+                if label != "Cursor":
+                    for name in SKILL_NAMES:
+                        verify_managed_skill(skills_target / name, name, codex_metadata,
+                                             legacy_without_metadata=label == "portable")
+            for operation in operations:
+                if operation["staged"] is None:
+                    verify_managed_skill(operation["destination"], operation["destination"].name,
+                                         operation["root"] == codex_target)
             verify_snapshot()
             apply_staged(operations, stage_roots)
     except (FileExistsError, FileNotFoundError, OSError, ValueError) as exc:
@@ -297,7 +399,8 @@ def main() -> int:
         return 2
     print(f"Installed 0xSDLC into {target}")
     for label, skills_target, _ in skill_targets:
-        print(f"Installed 0xSDLC skills for {label} into {skills_target}")
+        if label in ("portable", "Claude Code"):
+            print(f"Installed 0xSDLC skills for {label} into {skills_target}")
     return 0
 
 

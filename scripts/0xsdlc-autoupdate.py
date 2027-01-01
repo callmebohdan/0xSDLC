@@ -142,7 +142,9 @@ def installer_manifest(source: Path) -> list[list[Any]]:
             if node.targets[0].id in {"PUBLISH_PATHS", "SKILL_NAMES"}:
                 constants[node.targets[0].id] = ast.literal_eval(node.value)
     managed = [[0, name] for name in constants["PUBLISH_PATHS"]]
-    managed.extend([index, name] for index in range(1, 5) for name in constants["SKILL_NAMES"])
+    # Codex native entries are tracked as absent after migration. Cursor is no
+    # longer published; older state still retains its historical fingerprint.
+    managed.extend([index, name] for index in (1, 2, 4) for name in constants["SKILL_NAMES"])
     validate_manifest(managed)
     return managed
 
@@ -410,7 +412,7 @@ class Updater:
             raise Deferred("custom install destination override detected; use manual installation")
         latest = self.fetch()
         state = self.read_state()
-        current = install_fingerprint(self.roots, state["managed"]) if state else None
+        current = install_fingerprint(self.roots, state["managed"], allow_missing=True) if state else None
         if state and state["commit"] == latest and current == state["fingerprint"] and not any(
                 root.is_dir() and any(root.glob(".0xsdlc-stage-*")) for root in self.roots):
             self.log(f"already current at {latest[:8]} (managed files verified)")
@@ -430,14 +432,18 @@ class Updater:
             staged = destinations(home)
             run(self.python, "-s", "-B", self.clone / "scripts" / "install.py", "--force", *installer_args(staged),
                 cwd=self.clone, timeout=300, env=test_env, label="staged installation")
-            expected = install_fingerprint(staged, managed)
+            retired_names = [name for index, name in managed if index == 1]
+            if any((staged[index] / name).exists() or linked(staged[index] / name)
+                   for index in (1, 3) for name in retired_names):
+                raise RuntimeError("candidate installation recreated a retired native skill entry")
+            expected = install_fingerprint(staged, managed, allow_missing=True)
             if not expected:
                 raise RuntimeError("candidate installation could not be verified")
             if self.git("status", "--porcelain", cwd=self.clone):
                 raise RuntimeError("candidate validation changed the source checkout")
-            actual = install_fingerprint(self.roots, managed)
+            actual = install_fingerprint(self.roots, managed, allow_missing=True)
             if actual != expected:
-                if state and install_fingerprint(self.roots, state["managed"]) != state["fingerprint"]:
+                if state and install_fingerprint(self.roots, state["managed"], allow_missing=True) != state["fingerprint"]:
                     raise Deferred("managed files changed since the last verified update; inspect or update manually")
                 if not state and any((self.roots[index] / name).exists() or linked(self.roots[index] / name)
                                      for index, name in managed):
@@ -448,7 +454,7 @@ class Updater:
                     raise Deferred("new managed path already exists; inspect and update manually")
                 snapshot_paths = [*managed, *(item for item in previous if item not in managed)]
                 snapshot = install_fingerprint(self.roots, snapshot_paths, allow_missing=True)
-                if state and install_fingerprint(self.roots, state["managed"]) != state["fingerprint"]:
+                if state and install_fingerprint(self.roots, state["managed"], allow_missing=True) != state["fingerprint"]:
                     raise Deferred("managed files changed while preparing publication")
                 if state and any((self.roots[index] / name).exists() or linked(self.roots[index] / name)
                                  for index, name in managed if [index, name] not in previous):
@@ -465,7 +471,7 @@ class Updater:
                 run(self.python, "-s", "-B", self.clone / "scripts" / "install.py", "--force", *installer_args(self.roots),
                     "--expect-managed-snapshot", snapshot_file,
                     cwd=self.clone, timeout=None, label="live installation; inspect recovery data if present")
-                if install_fingerprint(self.roots, managed) != expected:
+                if install_fingerprint(self.roots, managed, allow_missing=True) != expected:
                     raise RuntimeError("installer completed but managed files do not match the validated candidate")
             atomic_write(self.state, json.dumps({"commit": latest, "fingerprint": expected,
                                                 "managed": managed}, indent=2) + "\n")
@@ -511,7 +517,7 @@ class Updater:
 
     def status(self) -> int:
         state = self.read_state()
-        verified = bool(state and install_fingerprint(self.roots, state["managed"]) == state["fingerprint"])
+        verified = bool(state and install_fingerprint(self.roots, state["managed"], allow_missing=True) == state["fingerprint"])
         print("Last verified installed commit:", state.get("commit", "none"))
         print("Managed files:", "match last verified install" if verified else "not verified (unknown or changed)")
         print(self.scheduler_status())

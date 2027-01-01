@@ -22,7 +22,7 @@ python scripts\install.py
 
 The shared runtime library is installed into `%USERPROFILE%\\.agents\\0xsdlc` on Windows or `~/.agents/0xsdlc` on macOS/Linux. Project instructions and project task artifacts use the current repository: `AGENTS.md` (plus applicable nested `AGENTS.md` files) and `<project-root>/.agents/0xSDLC/sessions/<task-id>/`. These locations serve different purposes.
 
-The first install refuses occupied destinations unless you request an upgrade. `--upgrade` (the backward-compatible `--force` alias) replaces only the published 0xSDLC contract paths and the three named 0xSDLC skill folders. It preserves legacy runtime `sessions/`, project-local `.agents/0xSDLC/sessions/`, sibling skills, and other files outside those managed paths. Edits inside a published contract or 0xSDLC skill folder are replaced by the repository copy. The installer checks every destination before writing and stages updates so a provider-skill collision cannot leave only the runtime updated.
+The first install refuses occupied destinations unless you request an upgrade. `--upgrade` (the backward-compatible `--force` alias) replaces published contract paths and verified managed skill folders. It preserves legacy runtime `sessions/`, project-local `.agents/0xSDLC/sessions/`, sibling skills, and other files outside those managed paths. Runtime contract paths still follow the existing replacement policy. Skill folders with unknown files, altered content, or unexpected links are preserved and stop the upgrade; unverified legacy Cursor folders are left in place. The installer stages changes and restores verified retired folders if publication fails.
 
 For a controlled location:
 
@@ -43,7 +43,7 @@ python scripts/0xsdlc-autoupdate.py run
 python scripts/0xsdlc-autoupdate.py uninstall
 ```
 
-`install` attempts an update now, copies the updater into `%USERPROFILE%\.0xsdlc-updater\updater.py`, and registers **0xSDLC auto-update** for every hour while you are signed in. If the initial attempt fails or defers, inspect status; scheduled checks can retry. `run` requests one check using the same safeguards. `uninstall` removes only the scheduled task, leaving the runtime, clone, logs and sessions intact. The scheduled copy does not update itself. Re-run `install` from the latest checkout after updater-script changes (including the Windows line-ending compatibility fix) to replace the scheduled copy. Once installed, the same commands can run against the copied updater script rather than your checkout.
+`install` attempts an update now, copies the updater into `%USERPROFILE%\.0xsdlc-updater\updater.py`, and registers **0xSDLC auto-update** for every hour while you are signed in. If the initial attempt fails or defers, inspect status; scheduled checks can retry. `run` requests one check using the same safeguards. `uninstall` removes only the scheduled task, leaving the runtime, clone, logs and sessions intact. The scheduled copy does not update itself. After this skill-layout change reaches `main`, run `install` from an updated checkout to replace the scheduled copy; the old updater expects four populated skill locations and cannot verify the new layout. Once installed, the same commands can run against the copied updater script rather than your checkout.
 
 The updater fetches only `https://github.com/callmebohdan/0xSDLC.git` main into its own clone. It does not use a configurable upstream or manipulate your working checkout. A dirty clone, unexpected Git configuration, divergent recorded commit or a custom destination override stops automatic publishing. The built-in user-level runtime and provider skill locations are used; custom installations should continue using the manual rollout command. Before publishing a change, it runs all unit tests, harness validation and a staged temporary-home install, then compares the installed managed paths with the staged candidate. A failed validation cannot install. Network operations and tests are bounded; a live staged publication is not forcibly timed out, to avoid leaving a partial replacement. Last verified revision and managed-file fingerprint are recorded only after successful readback. `status` reports the last verified installed revision, whether managed files still match it, scheduled check details and recent log. A successful scheduled exit may mean a deferred/no-change check, not a new install.
 
@@ -76,13 +76,13 @@ python scripts\0xSDLC.py status
 
 Inspect `<project-root>\\.agents\\0xSDLC\\sessions\\<task-id>\\brief.md`, `route.json`, and the first prompt before execution. The runtime library path is not used for new project sessions.
 
-The single rollout command publishes runtime contracts plus portable Codex, Claude Code, Cursor, and shared skill wrappers:
+The rollout command publishes runtime contracts plus Codex and Claude Code skill wrappers:
 
 ```text
 python scripts\\install.py --upgrade
 ```
 
-The default skill destinations are the user-level `.codex/skills`, `.claude/skills`, `.cursor/skills`, and `.agents/skills` directories. Provider-specific directory options support custom locations, and `--skills-dir` remains a backward-compatible alias for the Codex destination. Use `--skip-provider-skills` for a contracts-only rollout. You can repeat an initial install with no flags only when all targets are empty; use `--upgrade` to replace the managed 0xSDLC paths in an existing installation.
+Codex uses user-level `.agents/skills`; its display metadata is published there too. Claude Code uses `.claude/skills`. The installer no longer publishes `.codex/skills` or `.cursor/skills` wrappers. On upgrade it retires only exact verified installer-managed folders at those old locations. The `--codex-skills-dir`, `--cursor-skills-dir`, and deprecated `--skills-dir` options select legacy retirement paths; `--portable-skills-dir` or `--shared-skills-dir` selects the shared destination, and `--claude-skills-dir` selects Claude's. `--skip-codex-skills` now reports an error because it cannot omit Codex without omitting the shared location; use `--skip-provider-skills` for contracts only. Repeat an initial install with no flags only when targets are empty; use `--upgrade` for existing installations. The managed marker in each new skill folder lets later upgrades reject local edits.
 
 Filesystem placement does not prove interactive discovery. Restart or rescan each host and run a harmless invocation before recording live conformance.
 

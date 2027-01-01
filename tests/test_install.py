@@ -21,6 +21,30 @@ INSTALLER_SPEC.loader.exec_module(INSTALLER_MODULE)
 
 
 class InstallTests(unittest.TestCase):
+    def test_retirement_rolls_back_when_later_publish_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            old = root / "0xsdlc-agent"
+            old.mkdir()
+            (old / "SKILL.md").write_text("original", encoding="utf-8")
+            later = root / "later.txt"
+            stages: list[Path] = []
+            operations: list[dict[str, Path]] = []
+            INSTALLER_MODULE.stage_retire(old, root, stages, operations)
+            INSTALLER_MODULE.stage_copy(ROOT / "README.md", later, root, stages, operations)
+            real_replace = INSTALLER_MODULE.os.replace
+
+            def fail_later(source: Path, target: Path) -> None:
+                if target == later:
+                    raise OSError("simulated publish failure")
+                real_replace(source, target)
+
+            with patch.object(INSTALLER_MODULE.os, "replace", side_effect=fail_later):
+                with self.assertRaisesRegex(OSError, "simulated publish failure"):
+                    INSTALLER_MODULE.apply_staged(operations, stages)
+            self.assertEqual((old / "SKILL.md").read_text(encoding="utf-8"), "original")
+            self.assertFalse(later.exists())
+
     def test_failed_rollback_preserves_backup_and_reports_recovery_path(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -136,7 +160,7 @@ class InstallTests(unittest.TestCase):
             self.assertIn("managed paths changed", child.stderr)
             self.assertEqual(target.read_text(encoding="utf-8"), "local edit")
 
-    def test_force_removes_stale_published_files_but_preserves_sessions(self) -> None:
+    def test_upgrade_preserves_sessions_and_does_not_recreate_native_duplicates(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             runtime = base / "runtime"
@@ -153,7 +177,7 @@ class InstallTests(unittest.TestCase):
             first = subprocess.run(arguments, cwd=ROOT, capture_output=True, text=True, check=False)
             self.assertEqual(first.returncode, 0, first.stderr)
             self.assertIn("<project-root>/.agents/0xSDLC/sessions", (runtime / "AGENTS.md").read_text(encoding="utf-8"))
-            for skill_root in destinations.values():
+            for skill_root in (destinations["--claude-skills-dir"], destinations["--shared-skills-dir"]):
                 autopilot = (skill_root / "0xsdlc-autopilot" / "SKILL.md").read_text(encoding="utf-8")
                 phase_agent = (skill_root / "0xsdlc-agent" / "SKILL.md").read_text(encoding="utf-8")
                 bootstrap = (skill_root / "0xsdlc-bootstrap" / "SKILL.md").read_text(encoding="utf-8")
@@ -163,6 +187,11 @@ class InstallTests(unittest.TestCase):
                 self.assertIn("nearest nested instruction files", phase_agent)
                 self.assertIn("init --check", bootstrap)
                 self.assertIn("<project-root>/.agents/0xSDLC/sessions", bootstrap)
+            self.assertFalse((destinations["--codex-skills-dir"] / "0xsdlc-agent").exists())
+            self.assertFalse((destinations["--cursor-skills-dir"] / "0xsdlc-agent").exists())
+            self.assertFalse(destinations["--codex-skills-dir"].exists())
+            self.assertFalse(destinations["--cursor-skills-dir"].exists())
+            self.assertTrue((destinations["--shared-skills-dir"] / "0xsdlc-agent" / "agents" / "openai.yaml").is_file())
 
             stale_runtime = runtime / "scripts" / "0xsdlc.py"
             stale_runtime.write_text("stale", encoding="utf-8")
@@ -174,8 +203,7 @@ class InstallTests(unittest.TestCase):
             project_session = base / "repo" / ".agents" / "0xSDLC" / "sessions" / "task" / "route.json"
             project_session.parent.mkdir(parents=True)
             project_session.write_text("{}", encoding="utf-8")
-            stale_skill = destinations["--codex-skills-dir"] / "0xsdlc-autopilot" / "stale.txt"
-            stale_skill.write_text("stale", encoding="utf-8")
+            managed_skill = destinations["--shared-skills-dir"] / "0xsdlc-autopilot"
             sibling_skill = destinations["--codex-skills-dir"] / "my-other-skill" / "SKILL.md"
             sibling_skill.parent.mkdir(parents=True)
             sibling_skill.write_text("keep", encoding="utf-8")
@@ -189,7 +217,69 @@ class InstallTests(unittest.TestCase):
             self.assertTrue(custom_runtime_file.is_file())
             self.assertTrue(project_session.is_file())
             self.assertTrue(sibling_skill.is_file())
-            self.assertFalse(stale_skill.exists())
+            self.assertTrue((managed_skill / INSTALLER_MODULE.MANAGED_MARKER).is_file())
+            self.assertFalse((destinations["--codex-skills-dir"] / "0xsdlc-autopilot").exists())
+            self.assertFalse((destinations["--cursor-skills-dir"] / "0xsdlc-autopilot").exists())
+
+    def test_legacy_four_location_upgrade_retires_only_verified_copies(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            roots = {label: base / label for label in ("runtime", "codex", "claude", "cursor", "shared")}
+            for label in ("codex", "claude", "cursor", "shared"):
+                for name in INSTALLER_MODULE.SKILL_NAMES:
+                    folder = roots[label] / name
+                    folder.mkdir(parents=True)
+                    (folder / "SKILL.md").write_bytes((INSTALLER_MODULE.SKILLS_SOURCE / name / "SKILL.md").read_bytes())
+                    if label == "codex":
+                        (folder / "agents").mkdir()
+                        (folder / "agents" / "openai.yaml").write_bytes(
+                            (INSTALLER_MODULE.CODEX_METADATA_SOURCE / name / "openai.yaml").read_bytes())
+            unrelated = roots["cursor"] / "other-skill" / "SKILL.md"
+            unrelated.parent.mkdir()
+            unrelated.write_text("keep", encoding="utf-8")
+            edited_cursor = roots["cursor"] / "0xsdlc-agent" / "local.txt"
+            edited_cursor.write_text("keep", encoding="utf-8")
+            arguments = [sys.executable, str(INSTALLER), "--agents-dir", str(roots["runtime"]),
+                         "--codex-skills-dir", str(roots["codex"]), "--claude-skills-dir", str(roots["claude"]),
+                         "--cursor-skills-dir", str(roots["cursor"]), "--shared-skills-dir", str(roots["shared"]),
+                         "--upgrade"]
+            first = subprocess.run(arguments, cwd=ROOT, capture_output=True, text=True, check=False)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            for name in INSTALLER_MODULE.SKILL_NAMES:
+                self.assertFalse((roots["codex"] / name).exists())
+                self.assertTrue((roots["claude"] / name / "SKILL.md").is_file())
+                self.assertTrue((roots["shared"] / name / "agents" / "openai.yaml").is_file())
+                self.assertEqual((roots["cursor"] / name).exists(), name == "0xsdlc-agent")
+            self.assertTrue(edited_cursor.is_file())
+            self.assertTrue(unrelated.is_file())
+            second = subprocess.run(arguments, cwd=ROOT, capture_output=True, text=True, check=False)
+            self.assertEqual(second.returncode, 0, second.stderr)
+            self.assertFalse((roots["codex"] / "0xsdlc-agent").exists())
+            self.assertTrue(edited_cursor.is_file())
+
+    def test_modified_managed_wrapper_blocks_upgrade_before_runtime_changes(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            roots = {label: base / label for label in ("runtime", "codex", "claude", "cursor", "shared")}
+            arguments = [sys.executable, str(INSTALLER), "--agents-dir", str(roots["runtime"]),
+                         "--codex-skills-dir", str(roots["codex"]), "--claude-skills-dir", str(roots["claude"]),
+                         "--cursor-skills-dir", str(roots["cursor"]), "--shared-skills-dir", str(roots["shared"])]
+            first = subprocess.run(arguments, cwd=ROOT, capture_output=True, text=True, check=False)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            folder = roots["claude"] / "0xsdlc-agent"
+            extra = folder / "user.txt"
+            extra.write_text("keep", encoding="utf-8")
+            before = (roots["runtime"] / "AGENTS.md").read_bytes()
+            blocked = subprocess.run([*arguments, "--upgrade"], cwd=ROOT, capture_output=True, text=True, check=False)
+            self.assertEqual(blocked.returncode, 2)
+            self.assertIn("unknown files", blocked.stderr)
+            self.assertEqual((roots["runtime"] / "AGENTS.md").read_bytes(), before)
+            self.assertTrue(extra.is_file())
+            extra.unlink()
+            (folder / "SKILL.md").write_text("local edit", encoding="utf-8")
+            blocked = subprocess.run([*arguments, "--upgrade"], cwd=ROOT, capture_output=True, text=True, check=False)
+            self.assertEqual(blocked.returncode, 2)
+            self.assertIn("modified 0xSDLC skill", blocked.stderr)
 
     def test_provider_conflict_is_found_before_runtime_changes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -207,8 +297,20 @@ class InstallTests(unittest.TestCase):
             self.assertFalse(runtime.exists())
             self.assertIn("already exist", result.stderr)
             upgraded = subprocess.run([*arguments, "--upgrade"], cwd=ROOT, capture_output=True, text=True, check=False)
-            self.assertEqual(upgraded.returncode, 0, upgraded.stderr)
-            self.assertTrue((runtime / "scripts" / "0xSDLC.py").is_file())
+            self.assertEqual(upgraded.returncode, 2)
+            self.assertIn("unknown files", upgraded.stderr)
+            self.assertFalse(runtime.exists())
+
+    def test_legacy_skip_codex_option_refuses_ambiguous_shared_install(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = Path(directory) / "runtime"
+            result = subprocess.run(
+                [sys.executable, str(INSTALLER), "--agents-dir", str(runtime), "--skip-codex-skills"],
+                cwd=ROOT, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("use --skip-provider-skills", result.stderr)
+            self.assertFalse(runtime.exists())
 
 
 if __name__ == "__main__":
