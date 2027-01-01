@@ -198,12 +198,11 @@ The contract library is shared; the invocation surface is provider-specific:
 
 | Tool | Native invocation surface | Current 0xSDLC integration | Where native wrappers live |
 | --- | --- | --- | --- |
-| Codex | `$0xsdlc-autopilot`, `$0xsdlc-agent` | Native wrappers installed by this rollout | `%USERPROFILE%\\.codex\\skills` |
+| Codex | `$0xsdlc-autopilot`, `$0xsdlc-agent` | Shared wrappers installed by this rollout | `%USERPROFILE%\\.agents\\skills` |
 | Claude Code | `/0xsdlc-autopilot`, `/0xsdlc-agent` | Portable wrappers installed by this rollout | `%USERPROFILE%\\.claude\\skills` |
-| Cursor | `/0xsdlc-autopilot`, `/0xsdlc-agent` | Portable wrappers installed by this rollout | `%USERPROFILE%\\.cursor\\skills` or `%USERPROFILE%\\.agents\\skills` |
 | Qwen, Llama, Kiwi, other tools | Tool-specific command, skill, slash command, or rules mechanism | Shared library or adapter, if the tool supports one | Provider-specific location |
 
-`$` and `/` are not 0xSDLC commands by themselves. They are host syntax for invoking a wrapper that loads the canonical contracts from `%USERPROFILE%\\.agents\\0xsdlc`. Native discovery happens only after the wrapper is copied into the host’s skill directory. This installer performs that registration for Codex, Claude Code, Cursor, and the portable `%USERPROFILE%\\.agents\\skills` location.
+`$` and `/` are not 0xSDLC commands by themselves. They are host syntax for invoking a wrapper that loads the canonical contracts from `%USERPROFILE%\\.agents\\0xsdlc`. This installer publishes the shared Codex entry and a separate Claude Code entry. It no longer publishes Cursor skill wrappers.
 
 ### Codex chat
 
@@ -236,7 +235,7 @@ $env:0XSDLC_CURSOR_COMMAND = '<your Cursor bridge> {prompt_file}'
 python scripts\\0xSDLC.py autopilot "Add CSV export to the reports page" --model cursor --execute --full
 ```
 
-After installation, invoke `/0xsdlc-autopilot` or `/0xsdlc-agent` in Cursor. Cursor discovers user-level skills from `%USERPROFILE%\\.cursor\\skills` and the compatible `%USERPROFILE%\\.agents\\skills` location. Project-local installations can use `.cursor/skills/` when a workflow should travel with a repository.
+The Cursor adapter remains available, but this installer does not register Cursor skills. Existing Cursor folders are retired only when their contents match known installer output.
 
 ### Other providers
 

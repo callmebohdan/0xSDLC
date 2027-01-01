@@ -6,4 +6,4 @@ The wrappers intentionally contain routing only. Detailed behavior stays in the 
 
 Before acting, read the project root `AGENTS.md` and the nearest nested instruction files that apply to the work. If root guidance is missing or inadequate, use the `init` readiness flow to prepare a reviewable draft; never create or update project rules silently.
 
-The installer registers these skills in the native user-level skill directories supported by the selected tools. Invoke the autopilot skill for autonomous routing, or the phase-agent skill and name the phase you want, such as design, plan, implement, fix, or verify.
+The installer registers these skills in user-level `.agents/skills` for Codex and `.claude/skills` for Claude Code. Invoke the autopilot skill for autonomous routing, or the phase-agent skill and name the phase you want, such as design, plan, implement, fix, or verify.

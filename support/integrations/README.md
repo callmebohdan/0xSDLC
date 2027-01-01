@@ -8,17 +8,18 @@ support/integrations/
 └── codex/metadata/        Codex-only display metadata
 ```
 
-The portable wrappers point to the installed canonical library selected by `0XSDLC_AGENTS_HOME`, or by default `%USERPROFILE%\\.agents\\0xsdlc` on Windows and `~/.agents/0xsdlc` on Unix-like systems. The installer copies them to native user-level locations:
+The portable wrappers point to the installed canonical library selected by `0XSDLC_AGENTS_HOME`, or by default `%USERPROFILE%\\.agents\\0xsdlc` on Windows and `~/.agents/0xsdlc` on Unix-like systems. The installer publishes two discovery locations:
 
 | Host | Native user-level skill location |
 | --- | --- |
-| Codex | `%USERPROFILE%\\.codex\\skills` or `$CODEX_HOME/skills` |
+| Codex | `%USERPROFILE%\\.agents\\skills` or `~/.agents/skills` |
 | Claude Code | `%USERPROFILE%\\.claude\\skills` or `$CLAUDE_CONFIG_DIR/skills` (installer honors `CLAUDE_CONFIG_DIR`) |
-| Cursor | `%USERPROFILE%\\.cursor\\skills` or `%USERPROFILE%\\.agents\\skills` |
+
+Codex display metadata is placed with the shared wrappers. Upgrades retire verified installer-managed copies in `.codex/skills` and `.cursor/skills`; new installs do not publish to those locations. The Cursor adapter remains available independently of this skill rollout.
 
 The host owns discovery and invocation syntax. Depending on the host, the same wrapper may be invoked with `$0xsdlc-autopilot`, `/0xsdlc-autopilot`, an automatically selected skill, or an explicit CLI command. The wrapper must not duplicate phase logic or change artifact semantics.
 
-Provider-specific metadata, permissions, command syntax, and authentication remain outside the portable wrapper. Keep credentials out of this repository and out of generated artifacts.
+Codex display metadata is sourced separately under `codex/metadata/` and placed in each installed shared wrapper's `agents/openai.yaml`. Provider permissions, command syntax, and authentication remain outside the portable skill instructions. Keep credentials out of this repository and out of generated artifacts.
 
 ## Shared instructions and project artifacts
 
